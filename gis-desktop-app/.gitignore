@@ -1,0 +1,20 @@
+node_modules/
+
+# Electron packaging output (none yet, but will appear once this is built)
+dist/
+out/
+build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Secrets / local env overrides
+.env
+.env.*
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

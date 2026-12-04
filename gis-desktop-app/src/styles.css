@@ -1,0 +1,611 @@
+* { box-sizing: border-box; }
+
+#appShell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+.login-screen {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2a2a2a;
+}
+
+/* Georeferencer modal */
+.georef-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.georef-dialog {
+  width: min(1100px, 92vw);
+  height: min(720px, 88vh);
+  background: #313131;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.georef-header {
+  background: #2d2d2d;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  color: #ddd;
+}
+.georef-header .bi-x-lg {
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.georef-header .bi-x-lg:hover {
+  background: #4a4a4a;
+  border-radius: 3px;
+}
+.georef-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.georef-canvas-wrap {
+  flex: 1;
+  background: #1f1f1f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 12px;
+}
+.georef-image-container {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+.georef-image-container img {
+  max-width: 100%;
+  max-height: 60vh;
+  cursor: crosshair;
+  display: block;
+}
+.georef-marker {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: #00e5ff;
+  border: 2px solid #0a2a2e;
+  color: #0a2a2e;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.georef-sidebar {
+  width: 300px;
+  flex-shrink: 0;
+  background: #2d2d2d;
+  border-left: 1px solid #1a1a1a;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  color: #ddd;
+  font-size: 12px;
+}
+.georef-hint {
+  color: #999;
+  font-size: 11px;
+}
+.georef-gcp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.georef-gcp-table th {
+  text-align: left;
+  color: #999;
+  border-bottom: 1px solid #4a4a4a;
+  padding: 3px 4px;
+}
+.georef-gcp-table td {
+  padding: 3px 4px;
+  border-bottom: 1px solid #ffffff0d;
+}
+.georef-gcp-table .layer-action {
+  color: #ccc;
+}
+
+/* Smart Draw: choose-which-shape modal */
+.split-dialog {
+  width: min(440px, 92vw);
+  background: #313131;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.split-body {
+  padding: 14px 16px;
+  color: #ddd;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.split-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #4a4a4a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.split-choice-row:hover {
+  background: #3a3a3a;
+}
+.split-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.split-swatch-a {
+  background: #fb8c00;
+}
+.split-swatch-b {
+  background: #3b82f6;
+}
+
+/* An ID selector (#appShell) normally beats the browser's default
+   `[hidden] { display: none }` rule on specificity alone, which let the
+   "hidden" app shell keep rendering (flex) underneath the login screen.
+   !important forces the hidden attribute to actually win, whichever
+   element it's on. */
+[hidden] {
+  display: none !important;
+}
+.login-card {
+  width: 320px;
+  background: #313131;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.login-brand {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ddd;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.login-label {
+  color: #999;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+.login-input {
+  background: #2d2d2d;
+  color: #ddd;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-size: 12px;
+  width: 100%;
+}
+.login-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.login-error {
+  color: #ff6b6b;
+  font-size: 11px;
+  margin-top: 10px;
+}
+.login-submit {
+  margin-top: 16px;
+  background: #0d6efd;
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.login-submit:disabled {
+  background: #0d6efd55;
+  cursor: not-allowed;
+}
+.login-submit:not(:disabled):hover {
+  background: #0b5ed7;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  color: #ddd;
+  background: #3a3a3a;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Menu bar */
+.menubar {
+  display: flex;
+  background: #2d2d2d;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+.menu-item {
+  padding: 6px 10px;
+  cursor: default;
+  user-select: none;
+}
+.menu-item:hover {
+  background: #4a4a4a;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: #363636;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 4px 6px;
+  flex-shrink: 0;
+}
+.tool-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #ddd;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tool-btn:hover {
+  background: #4a4a4a;
+  border-color: #5a5a5a;
+}
+.tool-btn.active {
+  background: #0d6efd44;
+  border-color: #0d6efd;
+}
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pin-marker-icon {
+  color: #ef4444;
+  font-size: 20px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* Live length/area labels shown while drawing — white text with a black
+   halo (matching survey-admin-react's SVG stroke-outlined labels), no
+   background, so it reads over any basemap. */
+.draw-measure-label {
+  color: #ffffff;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Leaflet's grab/grabbing-hand cursor says "pan the map"; while drawing a
+   feature every click places a point instead, so force a crosshair (+),
+   matching survey-admin-react's own drawing cursor. */
+.leaflet-container.drawing-mode,
+.leaflet-container.drawing-mode.leaflet-grab,
+.leaflet-container.drawing-mode .leaflet-grab,
+.leaflet-container.drawing-mode.leaflet-dragging {
+  cursor: crosshair !important;
+}
+.toolbar-sep {
+  width: 1px;
+  height: 20px;
+  background: #4a4a4a;
+  margin: 0 4px;
+}
+
+/* Main body layout */
+.main-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.dock {
+  width: 240px;
+  background: #313131;
+  border-right: 1px solid #1a1a1a;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dock-right {
+  border-right: none;
+  border-left: 1px solid #1a1a1a;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #1a1a1a;
+  min-height: 0;
+}
+.panel-grow {
+  flex: 1;
+}
+.panel-header {
+  background: #3d3d3d;
+  padding: 5px 8px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #1a1a1a;
+  flex-shrink: 0;
+}
+.panel-actions {
+  font-size: 11px;
+  opacity: 0.8;
+  cursor: pointer;
+}
+.panel-content {
+  padding: 6px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.tree-item {
+  padding: 3px 4px;
+  border-radius: 2px;
+  cursor: default;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tree-item:hover {
+  background: #454545;
+}
+.tree-item.group {
+  font-weight: 600;
+  margin-top: 4px;
+}
+.tree-item.layer {
+  padding-left: 16px;
+}
+.tree-item input[type="checkbox"] {
+  margin: 0;
+}
+.tree-item.expandable {
+  cursor: pointer;
+}
+.tree-children {
+  display: flex;
+  flex-direction: column;
+}
+.tree-children.collapsed {
+  display: none;
+}
+.tree-item.child {
+  padding-left: 22px;
+}
+.tree-item.child.active {
+  background: #0d6efd44;
+  border: 1px solid #0d6efd;
+}
+.tree-item.muted {
+  color: #888;
+  font-style: italic;
+  padding-left: 16px;
+}
+.bg-layer-row,
+.bg-overlay-row {
+  padding-left: 16px;
+  cursor: pointer;
+}
+.bg-overlay-row {
+  padding-left: 30px;
+}
+
+.tree-item.layer {
+  justify-content: space-between;
+}
+.tree-item.layer.active-layer {
+  background: #0d6efd22;
+  border: 1px solid #0d6efd88;
+}
+.layer-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  cursor: pointer;
+}
+.selected-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #00e5ff33;
+  color: #00e5ff;
+  font-size: 10px;
+}
+.layer-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.tree-item.layer:hover .layer-actions {
+  opacity: 1;
+}
+.layer-action {
+  background: transparent;
+  border: none;
+  color: #ccc;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+.layer-action:hover {
+  background: #4a4a4a;
+}
+
+.drag-handle {
+  cursor: grab;
+  color: #777;
+  font-size: 11px;
+}
+.tree-item.layer.dragging {
+  opacity: 0.4;
+}
+.tree-item.layer.drag-over {
+  border-top: 2px solid #0d6efd;
+}
+
+.tree-item .chevron {
+  font-size: 10px;
+  width: 12px;
+  display: inline-block;
+}
+
+.panel-actions .bi {
+  cursor: pointer;
+  margin-left: 4px;
+}
+
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  border-bottom: 1px solid #ffffff0d;
+}
+
+.panel-section-title {
+  font-weight: 600;
+  color: #ddd;
+  margin: 12px 0 4px;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+.panel-section-title:first-child {
+  margin-top: 0;
+}
+.survey-card {
+  background: #313131;
+  border: 1px solid #4a4a4a;
+  border-radius: 4px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+.survey-card .field-row {
+  padding: 3px 0;
+}
+.survey-card-title {
+  font-weight: 600;
+  color: #6cb6ff;
+  margin-bottom: 4px;
+}
+.field-row label {
+  color: #bbb;
+}
+.field-row select,
+.field-row input[type="number"] {
+  background: #2d2d2d;
+  color: #ddd;
+  border: 1px solid #4a4a4a;
+  border-radius: 2px;
+  padding: 2px 4px;
+  width: 110px;
+}
+.field-row input[type="range"] {
+  width: 110px;
+}
+
+/* Map area */
+.map-area {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  background: #1f1f1f;
+}
+.map-canvas {
+  flex: 1;
+  position: relative;
+  background-color: #202830;
+}
+.map-canvas .leaflet-container {
+  width: 100%;
+  height: 100%;
+  background-color: #202830;
+}
+
+/* Status bar */
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #2d2d2d;
+  border-top: 1px solid #1a1a1a;
+  padding: 3px 10px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #aaa;
+}
+#logoutLink {
+  color: #6cb6ff;
+  text-decoration: none;
+}
+#logoutLink:hover {
+  text-decoration: underline;
+}
+.status-right {
+  margin-left: auto;
+}

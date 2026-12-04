@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document id="root_doc">
+<Folder><name>placemarks</name>
+  <Placemark id="placemarks.1">
+	<name>Survey Marker A</name>
+      <Point><coordinates>77.605,12.972</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.2">
+	<name>Survey Marker B</name>
+      <Point><coordinates>77.612,12.968</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.3">
+	<name>Survey Marker C</name>
+      <Point><coordinates>77.598,12.98</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.4">
+	<name>Survey Marker D</name>
+      <Point><coordinates>77.62,12.985</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.5">
+	<name>Survey Marker E</name>
+      <Point><coordinates>77.59,12.96</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.6">
+	<name>Benchmark 1</name>
+      <Point><coordinates>77.615,12.955</coordinates></Point>
+  </Placemark>
+  <Placemark id="placemarks.7">
+	<name>Benchmark 2</name>
+      <Point><coordinates>77.63,12.975</coordinates></Point>
+  </Placemark>
+</Folder>
+</Document></kml>

@@ -1,0 +1,22 @@
+{
+  "name": "gis-desktop-app",
+  "version": "0.1.0",
+  "description": "Desktop GIS application (QGIS-like) built with Electron",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:dev": "set GIS_APP_ENV=development&& electron .",
+    "start:prod": "set GIS_APP_ENV=production&& electron ."
+  },
+  "author": "Harshit Prasad",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "dependencies": {
+    "bootstrap-icons": "^1.13.2",
+    "georaster": "^1.6.0",
+    "georaster-layer-for-leaflet": "^4.1.2",
+    "leaflet": "^1.9.4"
+  }
+}

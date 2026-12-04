@@ -1,0 +1,20 @@
+[project]
+name = "gis-io"
+version = "0.1.0"
+description = "GDAL/OGR + PROJ backed I/O layer for a QGIS-like desktop GIS app"
+requires-python = ">=3.11"
+dependencies = [
+    "pyproj>=3.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "numpy>=1.24"]
+
+# GDAL is intentionally not listed as a pip dependency: on most platforms it
+# must come from the OS package manager, conda-forge, or OSGeo4W because it
+# ships native libraries (see README.md). The code imports `osgeo` lazily so
+# this package is importable even before GDAL is installed; every function
+# that touches GDAL raises GdalNotAvailableError until it is.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,2100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>GeoLens Desktop GIS</title>
+<link rel="stylesheet" href="../node_modules/leaflet/dist/leaflet.css" />
+<link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Login screen: city picker + credentials, shown until authenticated -->
+  <div class="login-screen" id="loginScreen">
+    <div class="login-card">
+      <div class="login-brand"><i class="bi bi-geo-alt-fill"></i> GeoLens Desktop GIS</div>
+
+      <label class="login-label" for="loginCity">City</label>
+      <select class="login-input" id="loginCity">
+        <option value="">Loading cities…</option>
+      </select>
+
+      <label class="login-label" for="loginUsername">Username</label>
+      <input class="login-input" id="loginUsername" type="text" autocomplete="username" disabled />
+
+      <label class="login-label" for="loginPassword">Password</label>
+      <input class="login-input" id="loginPassword" type="password" autocomplete="current-password" disabled />
+
+      <div class="login-error" id="loginError" hidden></div>
+
+      <button class="login-submit" id="loginSubmit" disabled>Sign In</button>
+    </div>
+  </div>
+
+  <div id="appShell" hidden>
+
+  <!-- Menu bar -->
+  <div class="menubar">
+    <div class="menu-item">Project</div>
+    <div class="menu-item">Edit</div>
+    <div class="menu-item">View</div>
+    <div class="menu-item">Layer</div>
+    <div class="menu-item">Settings</div>
+    <div class="menu-item">Plugins</div>
+    <div class="menu-item">Vector</div>
+    <div class="menu-item">Raster</div>
+    <div class="menu-item">Database</div>
+    <div class="menu-item">Web</div>
+    <div class="menu-item">Help</div>
+  </div>
+
+  <!-- Toolbars -->
+  <div class="toolbar">
+    <button class="tool-btn" id="btnImportVector" title="Import Vector Layer (GeoJSON)"><i class="bi bi-bounding-box"></i></button>
+    <button class="tool-btn" id="btnImportRaster" title="Import Raster Layer (GeoTIFF/Image)"><i class="bi bi-image"></i></button>
+    <button class="tool-btn" id="btnExportVector" title="Export Vector Layer"><i class="bi bi-file-earmark-arrow-down"></i></button>
+    <button class="tool-btn" id="btnExportRaster" title="Export Map as Raster (PNG)"><i class="bi bi-file-image"></i></button>
+    <button class="tool-btn" id="btnGeoreference" title="Georeferencer: import and georeference an image"><i class="bi bi-geo"></i></button>
+    <div class="toolbar-sep"></div>
+    <button class="tool-btn" id="btnLoadFeatures" title="Load Survey Features (current map view)"><i class="bi bi-pin-map-fill"></i></button>
+    <div class="toolbar-sep"></div>
+    <button class="tool-btn active" id="toolPan" data-tool="pan" title="Pan"><i class="bi bi-hand-index"></i></button>
+    <button class="tool-btn" id="toolSelectSingle" data-tool="select-single" title="Select Feature (click one at a time on the active layer)"><i class="bi bi-cursor"></i></button>
+    <button class="tool-btn" id="toolSelectBox" data-tool="select-box" title="Select Features by Rectangle (active layer)"><i class="bi bi-bounding-box-circles"></i></button>
+    <button class="tool-btn" id="toolPin" data-tool="pin" title="Pin: click the map to read off a point's coordinates (doesn't create a feature)"><i class="bi bi-crosshair"></i></button>
+    <button class="tool-btn" id="btnClearSelection" title="Clear Selection (Esc)"><i class="bi bi-x-square"></i></button>
+    <button class="tool-btn" id="btnDeleteSelected" title="Delete Selected Features"><i class="bi bi-trash"></i></button>
+    <div class="toolbar-sep"></div>
+    <button class="tool-btn" id="toolDrawPoint" data-draw="point" title="Draw Point"><i class="bi bi-geo-alt"></i></button>
+    <button class="tool-btn" id="toolDrawLine" data-draw="line" title="Draw Line"><i class="bi bi-slash-lg"></i></button>
+    <button class="tool-btn" id="toolDrawPolygon" data-draw="polygon" title="Draw Polygon"><i class="bi bi-pentagon"></i></button>
+    <button class="tool-btn" id="toolDrawRectangle" data-draw="rectangle" title="Draw Rectangle (click two opposite corners)"><i class="bi bi-square"></i></button>
+    <button class="tool-btn" id="toolSmartSplit" data-draw="smart-split" title="Smart Draw: start on an existing polygon's edge, draw only the new sides, close back onto that polygon to add the new plot"><i class="bi bi-scissors"></i></button>
+    <button class="tool-btn" id="btnDrawComplete" title="Complete Drawing" hidden><i class="bi bi-check-lg"></i></button>
+    <button class="tool-btn" id="btnDrawCancel" title="Cancel Drawing" hidden><i class="bi bi-x-lg"></i></button>
+  </div>
+
+  <!-- Main body: left panels | map canvas | right panel -->
+  <div class="main-body">
+
+    <!-- Left dock: Browser + Layers -->
+    <div class="dock dock-left">
+      <div class="panel">
+        <div class="panel-header">Browser</div>
+        <div class="panel-content tree">
+          <div class="tree-item"><i class="bi bi-star"></i> Favorites</div>
+          <div class="tree-item"><i class="bi bi-folder2"></i> Project Home</div>
+          <div class="tree-item"><i class="bi bi-pc-display"></i> Home</div>
+          <div class="tree-item"><i class="bi bi-database"></i> PostGIS</div>
+          <div class="tree-item"><i class="bi bi-database"></i> Spatialite</div>
+          <div class="tree-item"><i class="bi bi-cloud"></i> WMS/WMTS</div>
+          <div class="tree-item"><i class="bi bi-cloud"></i> WFS/OGC API</div>
+          <div class="tree-item expandable" data-toggle="xyz-tiles">
+            <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-globe2"></i> XYZ Tiles
+          </div>
+          <div class="tree-children" id="xyz-tiles">
+            <div class="tree-item child" data-tile="osm"><i class="bi bi-map"></i> OpenStreetMap</div>
+            <div class="tree-item child" data-tile="satellite"><i class="bi bi-broadcast"></i> Satellite Map</div>
+          </div>
+          <div class="tree-item expandable" data-toggle="bg-layers">
+            <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-layers"></i> Background Layers
+          </div>
+          <div class="tree-children" id="bg-layers">
+            <div class="tree-item muted" id="bgLayersStatus">Sign in to load…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel panel-grow">
+        <div class="panel-header">
+          Layers
+          <span class="panel-actions"><i class="bi bi-plus-lg"></i> <i class="bi bi-gear"></i></span>
+        </div>
+        <div class="panel-content tree">
+          <div id="baseMapLayers"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: map canvas -->
+    <div class="map-area">
+      <div class="map-canvas" id="mapCanvas"></div>
+    </div>
+
+    <!-- Right dock: Properties / Layer styling / Feature details -->
+    <div class="dock dock-right">
+      <!-- Shown instead of "Layer Styling" whenever a survey/drawn feature
+           is selected — mirrors survey-admin-react's PropertyMapView
+           "Property Details" slide-in panel. -->
+      <div class="panel panel-grow" id="featureDetailsPanel" hidden>
+        <div class="panel-header">
+          Property Details
+          <span class="panel-actions"><i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i></span>
+        </div>
+        <div class="panel-content" id="featureDetailsContent"></div>
+      </div>
+
+      <div class="panel panel-grow" id="layerStylingPanel">
+        <div class="panel-header">Layer Styling</div>
+        <div class="panel-content">
+          <div class="field-row">
+            <label>Symbology</label>
+            <select><option>Single Symbol</option><option>Categorized</option><option>Graduated</option></select>
+          </div>
+          <div class="field-row">
+            <label>Fill color</label>
+            <input type="color" value="#3388ff" />
+          </div>
+          <div class="field-row">
+            <label>Opacity</label>
+            <input type="range" min="0" max="100" value="100" />
+          </div>
+          <div class="field-row">
+            <label>Line width</label>
+            <input type="number" value="0.5" step="0.1" />
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">Properties</div>
+        <div class="panel-content">
+          <div class="field-row"><label>CRS</label><span>EPSG:4326</span></div>
+          <div class="field-row"><label>Feature count</label><span>1,204</span></div>
+          <div class="field-row"><label>Geometry</label><span>Point</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span class="status-item">Coordinate: 77.5946, 12.9716</span>
+    <span class="status-item">Scale: 1:5000</span>
+    <span class="status-item">EPSG:4326</span>
+    <span class="status-item" id="statusUser"></span>
+    <span class="status-item status-right"><a href="#" id="logoutLink">Sign out</a></span>
+  </div>
+
+
+  <!-- Smart Draw: closing the shape back onto the source polygon's
+       boundary always yields two possible closed shapes (one on each side
+       of what you drew) — ask which one is the plot you meant. -->
+  <div class="georef-modal" id="splitModal" hidden>
+    <div class="split-dialog">
+      <div class="georef-header">
+        <span><i class="bi bi-scissors"></i> Smart Draw</span>
+        <i class="bi bi-x-lg" id="splitModalClose" title="Cancel"></i>
+      </div>
+      <div class="split-body">
+        <p>The boundary you drew closes into two possible shapes, sharing the same sides along the existing polygon. Which one is your new plot?</p>
+        <label class="split-choice-row">
+          <input type="radio" name="splitChoice" value="0" checked />
+          <span class="split-swatch split-swatch-a"></span>
+          <span>Plot A — <span id="splitPctA"></span>% of the parcel</span>
+        </label>
+        <label class="split-choice-row">
+          <input type="radio" name="splitChoice" value="1" />
+          <span class="split-swatch split-swatch-b"></span>
+          <span>Plot B — <span id="splitPctB"></span>% of the parcel</span>
+        </label>
+        <p class="georef-hint">Both are highlighted on the map behind this dialog so you can see which is which. The existing polygon is not changed either way — this only adds the one you pick.</p>
+        <button class="login-submit" id="splitConfirm">Add Selected Plot to Map</button>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- #appShell -->
+
+  <script src="../node_modules/leaflet/dist/leaflet.js"></script>
+  <script>
+    document.querySelectorAll('.tree-item[data-toggle]').forEach((item) => {
+      item.addEventListener('click', () => {
+        const target = document.getElementById(item.dataset.toggle);
+        target.classList.toggle('collapsed');
+        const collapsed = target.classList.contains('collapsed');
+        const chevron = item.querySelector('.chevron');
+        chevron.classList.toggle('bi-chevron-right', collapsed);
+        chevron.classList.toggle('bi-chevron-down', !collapsed);
+      });
+    });
+
+    const TILE_SOURCES = {
+      osm: {
+        label: 'OpenStreetMap',
+        icon: 'bi-map',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '&copy; OpenStreetMap contributors',
+      },
+      satellite: {
+        label: 'Satellite Map',
+        icon: 'bi-broadcast',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri',
+      },
+    };
+
+    const map = L.map('mapCanvas', { zoomControl: true }).setView([12.9716, 77.5946], 13);
+
+    // ---------- Auth: city picker + login ----------
+    // Mirrors survey-admin-react's SignIn flow: a city dropdown (fetched
+    // from the shared reporting-tool backend's /cities) resolves which
+    // city's own backend to log in against — the city is never sent in the
+    // /auth/login body, it only selects that backend's base URL.
+
+    // Resolved once at startup from the main process (see src/env.js) —
+    // differs between `npm start` (development: local report backend) and a
+    // packaged build (production), without editing this file.
+    let REPORT_API_URL = null;
+
+    const AUTH_STORAGE_KEYS = [
+      'ACCESS_TOKEN',
+      'ACCESS_TOKEN_EXPIRES',
+      'REFRESH_TOKEN',
+      'USER_INFO',
+      'RESOLVED_CITY',
+      'RESOLVED_CITY_API_URL',
+      'DOMAIN_INFO',
+    ];
+
+    let authState = { cityApiBase: null, city: null, accessToken: null, accessTokenExpires: null, user: null };
+
+    function clearStoredAuth() {
+      AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+      authState = { cityApiBase: null, city: null, accessToken: null, accessTokenExpires: null, user: null };
+    }
+
+    function isTokenExpired() {
+      if (!authState.accessTokenExpires) return false; // unknown expiry: don't force a logout speculatively
+      return new Date(authState.accessTokenExpires).getTime() <= Date.now();
+    }
+
+    function loadStoredAuth() {
+      try {
+        const token = localStorage.getItem('ACCESS_TOKEN');
+        const cityApiBase = localStorage.getItem('RESOLVED_CITY_API_URL');
+        if (!token || !cityApiBase) return false;
+        authState = {
+          accessToken: token,
+          accessTokenExpires: localStorage.getItem('ACCESS_TOKEN_EXPIRES'),
+          cityApiBase,
+          user: JSON.parse(localStorage.getItem('USER_INFO') || 'null'),
+          city: JSON.parse(localStorage.getItem('RESOLVED_CITY') || 'null'),
+        };
+        return true;
+      } catch (err) {
+        return false; // corrupt/partial stored auth — fall back to the login screen
+      }
+    }
+
+    // Wrapper every future authenticated call to the active city's backend
+    // should go through: attaches the bearer token, and on a 401 (expired/
+    // revoked session) kicks the user back to the login screen instead of
+    // leaving the app in a half-authenticated state.
+    async function authFetch(path, options = {}) {
+      if (!authState.cityApiBase || !authState.accessToken) {
+        clearStoredAuth();
+        showLogin();
+        throw new Error('Not signed in');
+      }
+      const res = await fetch(`${authState.cityApiBase}${path}`, {
+        ...options,
+        headers: { ...(options.headers || {}), Authorization: `Bearer ${authState.accessToken}` },
+      });
+      if (res.status === 401) {
+        clearStoredAuth();
+        showLogin();
+        throw new Error('Session expired. Please sign in again.');
+      }
+      return res;
+    }
+
+    // ---------- Background layers (config-driven, mirrors survey-admin-react's
+    // map base/overlay switcher) ----------
+    // Purely additive: the hardcoded "XYZ Tiles" OSM/Satellite section above
+    // (with its click-to-stack behavior) is untouched. This section instead
+    // fetches each city's own operator-configured layers from
+    // /map-layer-config/ and renders them the same way the React app does —
+    // base layers as mutually-exclusive radios, each base's overlays as
+    // checkboxes that default to enabled when that base is selected.
+
+    let configBaseLayerEntryId = null;
+    const configOverlayEntryByConfigId = new Map();
+
+    function extractWmsLayers(config) {
+      try {
+        return new URL(config.url, authState.cityApiBase).searchParams.get('layers') || '';
+      } catch (err) {
+        return '';
+      }
+    }
+
+    // Bing-style tile URLs (as survey-admin-react's own getTileUrl supports)
+    // use placeholders Leaflet's plain L.TileLayer has no idea how to fill:
+    // {quadkey} (a base-4 digit string derived from x/y/z) and {0-3}-style
+    // numeric ranges (a shard/subdomain index). Plain L.tileLayer() throws
+    // "No value provided for variable {0-3}" the moment it tries to request
+    // a tile from such a URL — this subclass fills both in before Leaflet's
+    // own {s}/{x}/{y}/{z}/{r} substitution runs.
+    function quadKeyFor(x, y, z) {
+      let key = '';
+      for (let i = z; i > 0; i--) {
+        let digit = 0;
+        const mask = 1 << (i - 1);
+        if ((x & mask) !== 0) digit += 1;
+        if ((y & mask) !== 0) digit += 2;
+        key += digit;
+      }
+      return key;
+    }
+
+    function needsCustomTemplate(urlTemplate) {
+      return /\{quadkey\}|\{\d+-\d+\}/.test(urlTemplate);
+    }
+
+    const CustomTemplateTileLayer = L.TileLayer.extend({
+      getTileUrl(coords) {
+        const z = this._getZoomForUrl();
+        const x = coords.x;
+        const y = this.options.tms ? this._globalTileRange.max.y - coords.y : coords.y;
+
+        let url = this._url.replace('{quadkey}', () => quadKeyFor(x, y, z));
+        url = url.replace(/\{(\d+)-(\d+)\}/g, (_m, lo, hi) => {
+          const low = Number(lo);
+          const span = Number(hi) - low + 1;
+          return String(low + ((x + y) % span));
+        });
+
+        return L.Util.template(url, L.extend({ r: L.Browser.retina ? '@2x' : '', x, y, z }, this.options));
+      },
+    });
+
+    function buildConfigTileLayer(config, paneName) {
+      const isWms = (config.url || '').toLowerCase().includes('wms');
+      if (isWms) {
+        // The React app never calls GeoServer directly — it goes through
+        // the city backend's proxy at {baseURL}/geoserver/wms. Mirrored here.
+        return L.tileLayer.wms(`${authState.cityApiBase}/geoserver/wms`, {
+          pane: paneName,
+          layers: extractWmsLayers(config),
+          format: 'image/png',
+          transparent: !!config.parentId,
+          version: '1.1.1',
+          maxZoom: config.maxZoom || 19,
+        });
+      }
+      const options = { pane: paneName, maxZoom: config.maxZoom || 19, attribution: config.attribution || '' };
+      if (needsCustomTemplate(config.url || '')) {
+        return new CustomTemplateTileLayer(config.url, options);
+      }
+      return L.tileLayer(config.url, options);
+    }
+
+    function configLayerLabel(config, fallback) {
+      return config.name || config.title || config.label || fallback;
+    }
+
+    // Each call is isolated with try/catch: one misconfigured layer (a bad
+    // URL template, an unsupported placeholder, etc.) logs a warning and is
+    // skipped rather than aborting the whole background-layers feature —
+    // previously a single bad config threw out of map.addLayer() and that
+    // exception was caught all the way up in loadBackgroundLayerConfigs(),
+    // which looked like "the city has no background layers" when actually
+    // most of them were fine.
+    function selectConfigBaseLayer(config) {
+      if (!config) return;
+      try {
+        if (configBaseLayerEntryId !== null) removeLayer(configBaseLayerEntryId);
+        const { id, paneName } = createLayerPane();
+        const layer = buildConfigTileLayer(config, paneName);
+        const entry = registerLayerEntry({
+          id,
+          paneName,
+          type: 'tile',
+          key: 'bg-base-' + config._id,
+          label: configLayerLabel(config, 'Background layer'),
+          icon: 'bi-layers',
+          layer,
+          visible: true,
+        });
+        configBaseLayerEntryId = entry.id;
+      } catch (err) {
+        console.error('Failed to load background layer', config, err);
+      }
+    }
+
+    function enableConfigOverlay(config) {
+      if (configOverlayEntryByConfigId.has(config._id)) return;
+      try {
+        const { id, paneName } = createLayerPane();
+        const layer = buildConfigTileLayer(config, paneName);
+        const entry = registerLayerEntry({
+          id,
+          paneName,
+          type: 'tile',
+          key: 'bg-overlay-' + config._id,
+          label: configLayerLabel(config, 'Overlay'),
+          icon: 'bi-stack',
+          layer,
+          visible: true,
+        });
+        configOverlayEntryByConfigId.set(config._id, entry.id);
+      } catch (err) {
+        console.error('Failed to load overlay layer', config, err);
+      }
+    }
+
+    function disableConfigOverlay(configId) {
+      const entryId = configOverlayEntryByConfigId.get(configId);
+      if (entryId === undefined) return;
+      removeLayer(entryId);
+      configOverlayEntryByConfigId.delete(configId);
+    }
+
+    function renderBackgroundLayerTree(configs) {
+      const container = document.getElementById('bg-layers');
+      const bases = configs.filter((c) => !c.parentId).sort((a, b) => (a.order || 0) - (b.order || 0));
+      const overlaysByParent = new Map();
+      configs
+        .filter((c) => c.parentId)
+        .forEach((c) => {
+          const key = String(c.parentId);
+          if (!overlaysByParent.has(key)) overlaysByParent.set(key, []);
+          overlaysByParent.get(key).push(c);
+        });
+
+      if (bases.length === 0) {
+        container.innerHTML = '<div class="tree-item muted">No background layers configured for this city</div>';
+        return;
+      }
+
+      let selectedBaseId = (bases.find((b) => b.isDefault) || bases[0])._id;
+
+      function renderList() {
+        const overlays = overlaysByParent.get(String(selectedBaseId)) || [];
+        container.innerHTML =
+          bases
+            .map(
+              (b) => `
+            <label class="tree-item child bg-layer-row">
+              <input type="radio" name="bgBaseLayer" value="${b._id}" ${
+                String(b._id) === String(selectedBaseId) ? 'checked' : ''
+              } />
+              ${configLayerLabel(b, 'Base layer')}
+            </label>`
+            )
+            .join('') +
+          overlays
+            .map(
+              (o) => `
+            <label class="tree-item child bg-overlay-row">
+              <input type="checkbox" data-overlay-id="${o._id}" checked />
+              ${configLayerLabel(o, 'Overlay')}
+            </label>`
+            )
+            .join('');
+
+        container.querySelectorAll('input[name="bgBaseLayer"]').forEach((radio) => {
+          radio.addEventListener('change', () => {
+            configOverlayEntryByConfigId.forEach((_entryId, id) => disableConfigOverlay(id));
+            selectedBaseId = radio.value;
+            const base = bases.find((b) => String(b._id) === String(selectedBaseId));
+            selectConfigBaseLayer(base);
+            renderList();
+            (overlaysByParent.get(String(selectedBaseId)) || []).forEach(enableConfigOverlay);
+          });
+        });
+
+        container.querySelectorAll('input[data-overlay-id]').forEach((checkbox) => {
+          checkbox.addEventListener('change', () => {
+            const config = overlays.find((o) => String(o._id) === checkbox.dataset.overlayId);
+            if (!config) return;
+            if (checkbox.checked) enableConfigOverlay(config);
+            else disableConfigOverlay(config._id);
+          });
+        });
+      }
+
+      renderList();
+
+      // Activate the default base (and its overlays) on first load, same
+      // as the React app auto-enabling a base layer's children on select.
+      const defaultBase = bases.find((b) => String(b._id) === String(selectedBaseId));
+      selectConfigBaseLayer(defaultBase);
+      (overlaysByParent.get(String(selectedBaseId)) || []).forEach(enableConfigOverlay);
+
+      // Center the map on the default base layer's own area instead of the
+      // hardcoded initial view, so each city opens looking at its own
+      // location rather than wherever the map happened to start.
+      const defaultBounds = defaultBase && parseConfigBounds(defaultBase.bounds);
+      if (defaultBounds) map.fitBounds(defaultBounds);
+    }
+
+    // defaultBase.bounds can come in as [west, south, east, north] (a GeoJSON
+    // bbox) or [[south, west], [north, east]] (Leaflet's own LatLngBounds
+    // shape) depending on how it was entered in map-layer-config — handle
+    // both rather than assuming one.
+    function parseConfigBounds(bounds) {
+      if (!Array.isArray(bounds) || bounds.length < 2) return null;
+      try {
+        if (Array.isArray(bounds[0])) {
+          return L.latLngBounds(bounds[0], bounds[1]);
+        }
+        if (bounds.length >= 4 && bounds.every((n) => typeof n === 'number')) {
+          const [west, south, east, north] = bounds;
+          return L.latLngBounds([south, west], [north, east]);
+        }
+      } catch (err) {
+        console.error('Could not parse background layer bounds', bounds, err);
+      }
+      return null;
+    }
+
+    async function loadBackgroundLayerConfigs() {
+      const statusEl = document.getElementById('bgLayersStatus');
+      try {
+        const res = await authFetch('/map-layer-config/');
+        const body = await res.json();
+        const configs = Array.isArray(body) ? body : body.data || body.results || [];
+        renderBackgroundLayerTree(configs);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Could not load background layers';
+        console.error('Failed to load /map-layer-config/', err);
+      }
+    }
+
+    // ---------- Survey features (mirrors survey-admin-react's PropertyMapView) ----------
+    // Manual, button-triggered load of whatever's in the current viewport —
+    // same as the React app (no auto-refetch on pan/zoom, no clustering).
+    // POST /survey/getFeatures returns GISTags whose geometry is a list of
+    // Node IDs, plus the raw Node coordinates separately; both must be
+    // resolved together to get actual [lon, lat] geometry.
+
+    let surveyFeaturesEntryId = null;
+
+    // Exact colors from survey-admin-react's src/types/map.types.ts
+    // (PROPERTY_TYPE_COLORS) — fill and stroke use the SAME color there too
+    // (fill is just that color at low opacity), not independent palettes.
+    const PROPERTY_TYPE_COLORS = {
+      both: '#ef4444', // red
+      residential: '#eab308', // yellow
+      'non-residential': '#22c55e', // green
+      'under-construction': '#111827', // near-black
+      'no-response': '#9ca3af', // grey
+      'no-property': '#0ea5e9', // blue — also Map.tsx's generic polygon fallback
+    };
+
+    // Mirrors getPropertyTypeFromSurvey: buckets a tag's linked surveys into
+    // one PropertyType bucket. Returns null when there's no survey data at
+    // all, so the caller (polygon coloring only — see getPolygonStrokeColor)
+    // can fall back to the GIS tag's own manual color instead.
+    function classifyPropertyType(tag) {
+      const surveys = tag.surveys || [];
+      if (surveys.length === 0) return null;
+      let residential = false;
+      let nonResidential = false;
+      let underConstruction = false;
+      let hasActiveResponse = false;
+      surveys.forEach((s) => {
+        const status = s.surveyInfo && s.surveyInfo.statusOfProperty && s.surveyInfo.statusOfProperty.inputValue;
+        const propType =
+          (s.surveyInfo && s.surveyInfo.propertyType1 && s.surveyInfo.propertyType1.inputValue) ||
+          (s.surveyInfo && s.surveyInfo.propertyType && s.surveyInfo.propertyType.inputValue) ||
+          '';
+        if (status && /under construction/i.test(status)) underConstruction = true;
+        else if (status === 'Active') hasActiveResponse = true;
+        if (/non[\s-]?residential/i.test(propType)) nonResidential = true;
+        else if (/residential/i.test(propType)) residential = true;
+      });
+      if (underConstruction) return 'under-construction';
+      if (!hasActiveResponse) return 'no-response';
+      if (residential && nonResidential) return 'both';
+      if (nonResidential) return 'non-residential';
+      if (residential) return 'residential';
+      return 'no-response';
+    }
+
+    // getPolygonStrokeColor: survey-derived PROPERTY_TYPE_COLORS wins
+    // whenever the tag has linked surveys; otherwise falls back to the
+    // GIS tag's own manual `color` field, then a hardcoded default.
+    function polygonColor(tag) {
+      const type = classifyPropertyType(tag);
+      if (type) return PROPERTY_TYPE_COLORS[type];
+      return tag.color || '#0ea5e9';
+    }
+
+    // GISTag.location.coordinates is a (possibly nested, for polygons) list
+    // of Node *IDs* — not lon/lat — that must be resolved against the
+    // separate `nodes` array the same response includes.
+    function resolveTagLatLngs(tag, nodeMap) {
+      const raw = tag.location && tag.location.coordinates;
+      if (!raw) return [];
+      const ids = [];
+      (function collect(value) {
+        if (Array.isArray(value)) value.forEach(collect);
+        else ids.push(String(value));
+      })(raw);
+      return ids
+        .map((id) => nodeMap.get(id))
+        .filter(Boolean)
+        .map(([lon, lat]) => [lat, lon]); // GeoJSON is [lon, lat]; Leaflet wants [lat, lon]
+    }
+
+    function buildFeaturePopupHtml(tag) {
+      const header = `<strong>${tag.gisName || tag.gisNumber || 'GIS Tag'}</strong>`;
+      const meta = `<div style="margin-top:2px;color:#9ca3af">GIS #: ${tag.gisNumber || '—'}${
+        typeof tag.surveyCount === 'number' ? ` · Surveys: ${tag.surveyCount}` : ''
+      }</div>`;
+      const surveys = tag.surveys || [];
+      if (surveys.length === 0) return `${header}${meta}<div style="margin-top:4px">No linked survey</div>`;
+      const rows = surveys.map((s) => {
+        const ref = s.surveyRefId || s._id || '—';
+        const status = (s.surveyInfo && s.surveyInfo.statusOfProperty && s.surveyInfo.statusOfProperty.inputValue) || '—';
+        const occupier =
+          (s.surveyInfo && s.surveyInfo.occupierNameAsPerSurvey && s.surveyInfo.occupierNameAsPerSurvey.inputValue) || '—';
+        const propertyType =
+          (s.surveyInfo && s.surveyInfo.propertyType1 && s.surveyInfo.propertyType1.inputValue) || '—';
+        return `<div style="margin-top:4px"><strong>${ref}</strong><br/>Status: ${status}<br/>Occupier: ${occupier}<br/>Type: ${propertyType}</div>`;
+      });
+      return `${header}${meta}${rows.join('')}`;
+    }
+
+    // Only one of these is ever "selected" at a time (a plain click resets
+    // any previous selection first), matching Map.tsx's non-shift-click
+    // behavior. Each entry remembers its own normal-state style so
+    // selecting/deselecting is a clean round trip regardless of geometry type.
+    // Named distinctly from the vector-layer-editing toggleFeatureSelection
+    // below (two functions sharing that name in this scope was a real bug —
+    // the second declaration was silently overwriting the first, so clicking
+    // a survey/drawn feature never actually selected it).
+    let selectedFeatureLayer = null;
+    let selectedFeatureNormalStyle = null;
+
+    function clearFeatureSelection() {
+      if (selectedFeatureLayer && selectedFeatureNormalStyle) {
+        selectedFeatureLayer.setStyle(selectedFeatureNormalStyle);
+        selectedFeatureLayer.closePopup();
+      }
+      selectedFeatureLayer = null;
+      selectedFeatureNormalStyle = null;
+      hideFeatureDetailsPanel();
+    }
+
+    function toggleGisFeatureSelection(layer, geomType, tag) {
+      if (selectedFeatureLayer === layer) {
+        clearFeatureSelection(); // clicking the already-selected feature deselects it
+        return;
+      }
+      clearFeatureSelection();
+      selectedFeatureLayer = layer;
+      if (geomType === 'Polygon') {
+        // Selected -> red, and a LOWER fill-opacity than normal so the
+        // selected shape reads as "highlighted outline" rather than a
+        // solid red blob covering whatever's underneath.
+        selectedFeatureNormalStyle = {
+          color: layer.options.color,
+          fillColor: layer.options.fillColor,
+          fillOpacity: layer.options.fillOpacity,
+        };
+        layer.setStyle({ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.15 });
+      } else if (geomType === 'LineString') {
+        // Selected line -> red, thicker (at least 3px).
+        selectedFeatureNormalStyle = { color: layer.options.color, weight: layer.options.weight };
+        layer.setStyle({ color: '#ef4444', weight: Math.max((layer.options.weight || 1) + 2, 3) });
+      } else {
+        // Selected point -> orange fill.
+        selectedFeatureNormalStyle = { fillColor: layer.options.fillColor };
+        layer.setStyle({ fillColor: '#f97316' });
+      }
+      layer.openPopup(); // always show details on selection, select tool or not
+
+      const center = layer.getLatLng ? layer.getLatLng() : layer.getBounds().getCenter();
+      showFeatureDetailsPanel(tag, center);
+    }
+
+    // Right-dock panel mirroring survey-admin-react's PropertyMapView
+    // "Property Details" slide-in: swaps in for "Layer Styling" while a
+    // survey/drawn feature is selected, same content — GIS number, lat/lng,
+    // then every linked survey as its own card (ref/status/occupier/type).
+    function showFeatureDetailsPanel(tag, center) {
+      document.getElementById('layerStylingPanel').hidden = true;
+      const panel = document.getElementById('featureDetailsPanel');
+      panel.hidden = false;
+
+      const surveys = tag.surveys || [];
+      const surveyCards = surveys
+        .map((s, idx) => {
+          const ref = s.surveyRefId || s._id || '—';
+          const status = (s.surveyInfo && s.surveyInfo.statusOfProperty && s.surveyInfo.statusOfProperty.inputValue) || '—';
+          const occupier =
+            (s.surveyInfo && s.surveyInfo.occupierNameAsPerSurvey && s.surveyInfo.occupierNameAsPerSurvey.inputValue) || '—';
+          const propertyType =
+            (s.surveyInfo && s.surveyInfo.propertyType1 && s.surveyInfo.propertyType1.inputValue) || '—';
+          return `
+            <div class="survey-card">
+              <div class="survey-card-title">Survey ${idx + 1}</div>
+              <div class="field-row"><label>Survey Ref</label><span>${ref}</span></div>
+              <div class="field-row"><label>Status</label><span>${status}</span></div>
+              <div class="field-row"><label>Occupier</label><span>${occupier}</span></div>
+              <div class="field-row"><label>Property Type</label><span>${propertyType}</span></div>
+            </div>`;
+        })
+        .join('');
+
+      document.getElementById('featureDetailsContent').innerHTML = `
+        <div class="panel-section-title">Basic Information</div>
+        <div class="field-row"><label>GIS Number</label><span>${tag.gisNumber || '—'}</span></div>
+        <div class="field-row"><label>Location</label><span>${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}</span></div>
+        ${
+          surveys.length > 0
+            ? `<div class="panel-section-title">Survey Information</div>${surveyCards}`
+            : '<div class="panel-section-title">Survey Information</div><div class="tree-item muted">No linked survey</div>'
+        }
+      `;
+    }
+
+    function hideFeatureDetailsPanel() {
+      document.getElementById('featureDetailsPanel').hidden = true;
+      document.getElementById('layerStylingPanel').hidden = false;
+    }
+
+    document.getElementById('featureDetailsClose').addEventListener('click', clearFeatureSelection);
+
+    function buildFeatureLayer(tag, latlngs, paneName) {
+      if (latlngs.length === 0) return null;
+      const geomType = tag.location && tag.location.type;
+      let layer;
+      if (geomType === 'Polygon') {
+        // Map.tsx: fill-opacity 0.3, stroke-width 1, same color for both.
+        const color = polygonColor(tag);
+        layer = L.polygon(latlngs, { pane: paneName, color, weight: 1, fillColor: color, fillOpacity: 0.3 });
+      } else if (geomType === 'LineString') {
+        // Map.tsx: lines use the tag's own color directly, never the
+        // survey-derived PROPERTY_TYPE_COLORS (that lookup is polygon-only).
+        const color = tag.color || '#0ea5e9';
+        layer = L.polyline(latlngs, { pane: paneName, color, weight: tag.strokeWidth || 1 });
+      } else {
+        // Map.tsx POINT mode: white stroke, tag color (or its own default
+        // blue, distinct from the polygon/line default) as fill, opacity 0.8.
+        const color = tag.color || '#3b82f6';
+        layer = L.circleMarker(latlngs[0], {
+          pane: paneName,
+          radius: 6,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 0.8,
+          fillColor: color,
+          fillOpacity: 0.8,
+        });
+      }
+      layer.bindPopup(buildFeaturePopupHtml(tag));
+      layer.on('click', (e) => {
+        if (drawMode) {
+          // A draw tool is active — this click is placing/snapping a draw
+          // point, not selecting the feature it happened to land on. Stop
+          // it from also opening the bound popup or reaching the map's own
+          // click handler a second time, and run the draw logic directly.
+          L.DomEvent.stopPropagation(e);
+          layer.closePopup();
+          handleMapDrawClick(e.latlng);
+          return;
+        }
+        toggleGisFeatureSelection(layer, geomType, tag);
+      });
+      return layer;
+    }
+
+    async function loadSurveyFeatures() {
+      clearFeatureSelection(); // the whole layer is about to be rebuilt
+      const bounds = map.getBounds();
+      const extent = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+      try {
+        const res = await authFetch('/survey/getFeatures', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          // 'property' is the QuestionnaireTagType survey-admin-react's own
+          // map/viewport feature-loading always uses (src/constants/global.js
+          // on the backend defines 'property' | 'pole-wiring' | 'wiring').
+          // An empty/unknown tagType makes the backend 500 (it does a
+          // Questionnaire.findOne({tagType}) and throws an unwrapped Error,
+          // not a 404, when nothing matches) rather than politely rejecting it.
+          body: JSON.stringify({ extent, questionnaireTagType: 'property', assignedTagsOnly: true }),
+        });
+        const data = await res.json();
+        const nodeMap = new Map((data.nodes || []).map((n) => [String(n.id), n.coordinates]));
+
+        const { id, paneName } = createLayerPane();
+        const group = L.layerGroup();
+        (data.gisTags || []).forEach((tag) => {
+          try {
+            const latlngs = resolveTagLatLngs(tag, nodeMap);
+            const layer = buildFeatureLayer(tag, latlngs, paneName);
+            if (layer) group.addLayer(layer);
+          } catch (tagErr) {
+            console.error('Skipping malformed GIS tag', tag, tagErr);
+          }
+        });
+
+        if (surveyFeaturesEntryId !== null) removeLayer(surveyFeaturesEntryId);
+        const entry = registerLayerEntry({
+          id,
+          paneName,
+          type: 'survey-features',
+          key: 'survey-features',
+          label: `Survey Features (${(data.gisTags || []).length})`,
+          icon: 'bi-pin-map-fill',
+          layer: group,
+          visible: true,
+        });
+        surveyFeaturesEntryId = entry.id;
+      } catch (err) {
+        console.error('Failed to load /survey/getFeatures', err);
+        if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
+          alert('Failed to load features: ' + err.message);
+        }
+      }
+    }
+
+    document.getElementById('btnLoadFeatures').addEventListener('click', loadSurveyFeatures);
+
+    // Mirrors survey-admin-react's domainService: login itself (/auth/login)
+    // carries no location — the map-centering point comes from a separate
+    // call, GET /domain/info/WEB, whose DefaultLocation {lat,lng} the React
+    // app also uses to center PropertyMapView/FormLatLong. Cached the same
+    // way (DOMAIN_INFO in localStorage) so a restored session can still
+    // center correctly even if this fetch fails on a later launch.
+    const DOMAIN_DEFAULT_LOCATION_FALLBACK = { lat: 23.2156, lng: 72.6369 }; // Gandhinagar, same fallback as the React app
+
+    function centerMapOnDomain(domain) {
+      const loc = domain && domain.DefaultLocation;
+      if (!loc || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return false;
+      map.setView([loc.lat, loc.lng], 17);
+      return true;
+    }
+
+    async function loadDomainInfo() {
+      try {
+        const res = await authFetch('/domain/info/WEB');
+        const domain = await res.json();
+        localStorage.setItem('DOMAIN_INFO', JSON.stringify(domain));
+        if (!centerMapOnDomain(domain)) centerMapOnDomain({ DefaultLocation: DOMAIN_DEFAULT_LOCATION_FALLBACK });
+      } catch (err) {
+        console.error('Failed to load /domain/info/WEB', err);
+        try {
+          const cached = JSON.parse(localStorage.getItem('DOMAIN_INFO') || 'null');
+          if (!centerMapOnDomain(cached)) centerMapOnDomain({ DefaultLocation: DOMAIN_DEFAULT_LOCATION_FALLBACK });
+        } catch (parseErr) {
+          centerMapOnDomain({ DefaultLocation: DOMAIN_DEFAULT_LOCATION_FALLBACK });
+        }
+      }
+    }
+
+    function showApp() {
+      document.getElementById('loginScreen').hidden = true;
+      document.getElementById('appShell').hidden = false;
+      const statusUser = document.getElementById('statusUser');
+      if (statusUser && authState.user) {
+        const cityName = authState.city ? authState.city.nagarpalikaName : '';
+        statusUser.textContent = `${authState.user.username || authState.user.name}${cityName ? ' · ' + cityName : ''}`;
+      }
+      // The map was created while #appShell (and #mapCanvas) was hidden, so
+      // Leaflet measured a 0x0 container; this fixes up tile/layer sizing
+      // now that it's actually visible.
+      setTimeout(() => map.invalidateSize(), 0);
+
+      // Background layers may fit the map to their own default bounds;
+      // domain info is awaited after so its DefaultLocation always wins as
+      // the final center, per the explicit "center on domain info" request.
+      (async () => {
+        await loadBackgroundLayerConfigs();
+        await loadDomainInfo();
+      })();
+    }
+
+    function showLogin() {
+      document.getElementById('appShell').hidden = true;
+      document.getElementById('loginScreen').hidden = false;
+    }
+
+    async function populateCityDropdown() {
+      const select = document.getElementById('loginCity');
+      try {
+        const res = await fetch(`${REPORT_API_URL}/cities`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const cities = await res.json();
+        select._cities = cities;
+        select.innerHTML =
+          '<option value="">Select a city…</option>' +
+          cities.map((c, i) => `<option value="${i}">${c.nagarpalikaName}</option>`).join('');
+      } catch (err) {
+        select.innerHTML = '<option value="">Could not load cities</option>';
+        console.error('Failed to load city list from', REPORT_API_URL, err);
+      }
+    }
+
+    function wireLoginForm() {
+      const citySelect = document.getElementById('loginCity');
+      const usernameInput = document.getElementById('loginUsername');
+      const passwordInput = document.getElementById('loginPassword');
+      const submitBtn = document.getElementById('loginSubmit');
+      const errorEl = document.getElementById('loginError');
+      let selectedCity = null;
+
+      citySelect.addEventListener('change', () => {
+        selectedCity = citySelect.value !== '' ? citySelect._cities[Number(citySelect.value)] : null;
+        usernameInput.disabled = !selectedCity;
+        passwordInput.disabled = !selectedCity;
+        submitBtn.disabled = !selectedCity;
+        errorEl.hidden = true;
+      });
+
+      async function attemptLogin() {
+        if (!selectedCity) return;
+        errorEl.hidden = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in…';
+        try {
+          const res = await fetch(`${selectedCity.apiEndpoint}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: usernameInput.value,
+              password: passwordInput.value,
+              deviceType: 'WEB',
+              appVersion: '1.0.0',
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || 'Invalid username or password');
+
+          localStorage.setItem('ACCESS_TOKEN', data.tokens.access.token);
+          localStorage.setItem('ACCESS_TOKEN_EXPIRES', data.tokens.access.expires);
+          localStorage.setItem('REFRESH_TOKEN', data.tokens.refresh.token);
+          localStorage.setItem('USER_INFO', JSON.stringify(data.user));
+          localStorage.setItem('RESOLVED_CITY', JSON.stringify(selectedCity));
+          localStorage.setItem('RESOLVED_CITY_API_URL', selectedCity.apiEndpoint);
+
+          authState = {
+            cityApiBase: selectedCity.apiEndpoint,
+            city: selectedCity,
+            accessToken: data.tokens.access.token,
+            accessTokenExpires: data.tokens.access.expires,
+            user: data.user,
+          };
+          showApp();
+        } catch (err) {
+          errorEl.textContent = err.message || 'Sign in failed';
+          errorEl.hidden = false;
+        } finally {
+          submitBtn.disabled = !selectedCity;
+          submitBtn.textContent = 'Sign In';
+        }
+      }
+
+      submitBtn.addEventListener('click', attemptLogin);
+      passwordInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !submitBtn.disabled) attemptLogin();
+      });
+    }
+
+    document.getElementById('logoutLink').addEventListener('click', (e) => {
+      e.preventDefault();
+      clearStoredAuth();
+      showLogin();
+    });
+
+    (async function initAuth() {
+      const config = await window.gisAPI.getConfig();
+      REPORT_API_URL = config.reportApiUrl;
+      console.log(`[gis-desktop-app] env=${config.env} reportApiUrl=${config.reportApiUrl}`);
+
+      wireLoginForm();
+      await populateCityDropdown();
+
+      if (loadStoredAuth() && !isTokenExpired()) {
+        showApp();
+      } else {
+        clearStoredAuth();
+        showLogin();
+      }
+    })();
+
+    let layerSeq = 0;
+    let addedLayers = []; // index 0 = bottom of stack; last = top. Panel renders this reversed (top first) to match the map.
+    let draggedLayerId = null;
+    let activeLayerId = null; // the vector layer selection tools operate on, like QGIS's "active layer"
+    let currentTool = 'pan';
+
+    // Every managed layer gets its own Leaflet pane so z-order can be
+    // controlled uniformly (tiles, images, and vector FeatureGroups all
+    // support `pane`), independent of Leaflet's default tilePane/overlayPane
+    // split that would otherwise always put tiles below vectors.
+    function createLayerPane() {
+      const id = ++layerSeq;
+      const paneName = 'layer-pane-' + id;
+      map.createPane(paneName);
+      return { id, paneName };
+    }
+
+    // Re-stamps every pane's z-index from the current addedLayers order, so
+    // the map's visual stacking always matches the panel's top-to-bottom
+    // order (panel top = topmost on the map).
+    function applyLayerOrder() {
+      addedLayers.forEach((entry, index) => {
+        const pane = map.getPane(entry.paneName);
+        if (pane) pane.style.zIndex = 200 + index;
+      });
+    }
+
+    function renderLayersPanel() {
+      const layersContainer = document.getElementById('baseMapLayers');
+      layersContainer.innerHTML = [...addedLayers]
+        .reverse()
+        .map(
+          (entry) => `
+        <div class="tree-item layer ${entry.id === activeLayerId ? 'active-layer' : ''}" data-layer-row="${entry.id}" draggable="true">
+          <i class="bi bi-grip-vertical drag-handle"></i>
+          <input type="checkbox" ${entry.visible ? 'checked' : ''} data-layer-id="${entry.id}" />
+          <span class="layer-label" data-layer-label="${entry.id}" title="Click to make this the active layer for selection tools">
+            <i class="bi ${entry.icon}"></i> ${entry.label}
+            ${entry.selected && entry.selected.size ? `<span class="selected-badge">${entry.selected.size} selected</span>` : ''}
+          </span>
+          <span class="layer-actions">
+            ${entry.type === 'vector' ? `<button class="layer-action" data-export-id="${entry.id}" title="Export layer"><i class="bi bi-download"></i></button>` : ''}
+            <button class="layer-action" data-remove-id="${entry.id}" title="Remove layer"><i class="bi bi-x-lg"></i></button>
+          </span>
+        </div>
+      `
+        )
+        .join('');
+
+      layersContainer.querySelectorAll('input[data-layer-id]').forEach((checkbox) => {
+        checkbox.addEventListener('change', () => {
+          const entry = addedLayers.find((l) => l.id === Number(checkbox.dataset.layerId));
+          if (!entry) return;
+          entry.visible = checkbox.checked;
+          if (entry.visible) {
+            map.addLayer(entry.layer);
+          } else {
+            map.removeLayer(entry.layer);
+          }
+        });
+      });
+
+      layersContainer.querySelectorAll('[data-remove-id]').forEach((btn) => {
+        btn.addEventListener('click', () => removeLayer(Number(btn.dataset.removeId)));
+      });
+
+      layersContainer.querySelectorAll('[data-export-id]').forEach((btn) => {
+        btn.addEventListener('click', () => exportVectorLayer(Number(btn.dataset.exportId)));
+      });
+
+      layersContainer.querySelectorAll('[data-layer-label]').forEach((label) => {
+        label.addEventListener('click', () => {
+          activeLayerId = Number(label.dataset.layerLabel);
+          renderLayersPanel();
+        });
+      });
+
+      layersContainer.querySelectorAll('.tree-item.layer[data-layer-row]').forEach((row) => {
+        const rowId = Number(row.dataset.layerRow);
+
+        row.addEventListener('dragstart', (e) => {
+          draggedLayerId = rowId;
+          e.dataTransfer.effectAllowed = 'move';
+          row.classList.add('dragging');
+        });
+
+        row.addEventListener('dragend', () => {
+          draggedLayerId = null;
+          row.classList.remove('dragging');
+          layersContainer
+            .querySelectorAll('.tree-item.layer.drag-over')
+            .forEach((el) => el.classList.remove('drag-over'));
+        });
+
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (draggedLayerId !== null && draggedLayerId !== rowId) row.classList.add('drag-over');
+        });
+
+        row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('drag-over');
+          if (draggedLayerId !== null) reorderLayers(draggedLayerId, rowId);
+        });
+      });
+    }
+
+    // Moves `draggedId` to sit where `targetId` currently is, in panel
+    // (top-to-bottom) order, then re-derives the internal bottom-to-top
+    // order and restacks the map to match.
+    function reorderLayers(draggedId, targetId) {
+      if (draggedId === targetId) return;
+      const displayOrder = [...addedLayers].reverse().map((l) => l.id); // top-to-bottom
+      const fromIndex = displayOrder.indexOf(draggedId);
+      const toIndex = displayOrder.indexOf(targetId);
+      if (fromIndex === -1 || toIndex === -1) return;
+
+      displayOrder.splice(fromIndex, 1);
+      displayOrder.splice(toIndex, 0, draggedId);
+
+      const byId = new Map(addedLayers.map((l) => [l.id, l]));
+      addedLayers = displayOrder.reverse().map((id) => byId.get(id)); // back to bottom-to-top
+
+      renderLayersPanel();
+      applyLayerOrder();
+    }
+
+    // Registers an already-built entry (id, paneName, layer, etc. all set):
+    // adds it to the map, the panel list, and — for vector layers — makes it
+    // the active layer, since that's almost always what you want right after
+    // importing one.
+    function registerLayerEntry(entry) {
+      map.addLayer(entry.layer);
+      addedLayers.push(entry);
+      if (entry.type === 'vector') activeLayerId = entry.id;
+      renderLayersPanel();
+      applyLayerOrder();
+      return entry;
+    }
+
+    function removeLayer(id) {
+      const index = addedLayers.findIndex((l) => l.id === id);
+      if (index === -1) return;
+      const [entry] = addedLayers.splice(index, 1);
+      map.removeLayer(entry.layer);
+      const pane = map.getPane(entry.paneName);
+      if (pane) pane.remove();
+      if (activeLayerId === id) activeLayerId = null;
+      renderLayersPanel();
+    }
+
+    function loadBaseMap(key) {
+      const source = TILE_SOURCES[key];
+      if (!source) return;
+
+      const { id, paneName } = createLayerPane();
+      const layer = L.tileLayer(source.url, { attribution: source.attribution, maxZoom: 19, pane: paneName });
+      registerLayerEntry({ id, paneName, type: 'tile', key, label: source.label, icon: source.icon, layer, visible: true });
+
+      document.querySelectorAll('#xyz-tiles .tree-item.child').forEach((el) => {
+        el.classList.toggle('active', el.dataset.tile === key);
+      });
+    }
+
+    document.querySelectorAll('#xyz-tiles .tree-item.child').forEach((item) => {
+      item.addEventListener('click', () => loadBaseMap(item.dataset.tile));
+    });
+
+    map.on('mousemove', (e) => {
+      const coordEl = document.querySelector('.status-item');
+      if (coordEl) {
+        coordEl.textContent = `Coordinate: ${e.latlng.lng.toFixed(4)}, ${e.latlng.lat.toFixed(4)}`;
+      }
+    });
+
+    // ---------- Vector import / export ----------
+
+    async function importVector() {
+      // Routed through gis_io_bridge.py (GDAL/OGR): every layer of a
+      // multi-layer source (GPKG, KML, DXF, ...) comes back already
+      // reprojected to EPSG:4326, so each becomes its own map layer here.
+      const result = await window.gisAPI.importVector();
+      if (!result) return;
+
+      const entries = [];
+      for (const sourceLayer of result.layers) {
+        const { id, paneName } = createLayerPane();
+        const label = result.layers.length > 1 ? `${result.name} — ${sourceLayer.name}` : result.name;
+
+        const entry = {
+          id,
+          paneName,
+          type: 'vector',
+          key: 'vector-' + label,
+          label,
+          icon: 'bi-bounding-box',
+          visible: true,
+          selected: new Set(),
+          extra: { geojson: sourceLayer.geojson },
+        };
+        entry.layer = buildVectorLeafletLayer(entry);
+
+        registerLayerEntry(entry);
+        entries.push(entry);
+
+        if (entry.layer.getBounds().isValid()) {
+          map.fitBounds(entry.layer.getBounds());
+        }
+      }
+      return entries;
+    }
+
+    // Builds the Leaflet layer for a vector entry's *current* geojson,
+    // wiring each feature's click to feature selection. Called both at
+    // import time and after a delete (which rebuilds the layer from the
+    // filtered-down feature list — see deleteSelectedFeatures).
+    const VECTOR_BASE_STYLE = { color: '#ffb300', fillColor: '#ffb300', weight: 2, fillOpacity: 0.25 };
+    const VECTOR_SELECTED_STYLE = { color: '#00e5ff', fillColor: '#00e5ff', weight: 3, fillOpacity: 0.5 };
+
+    function buildVectorLeafletLayer(entry) {
+      let nextIndex = 0;
+      return L.geoJSON(entry.extra.geojson, {
+        pane: entry.paneName,
+        style: () => ({ ...VECTOR_BASE_STYLE }),
+        pointToLayer: (feature, latlng) =>
+          L.circleMarker(latlng, { pane: entry.paneName, radius: 5, ...VECTOR_BASE_STYLE }),
+        onEachFeature: (feature, leafletLayer) => {
+          const featureIndex = nextIndex++;
+          leafletLayer.__fidx = featureIndex;
+          if (entry.selected.has(featureIndex)) applyFeatureStyle(leafletLayer, true);
+          leafletLayer.on('click', (e) => {
+            if (currentTool !== 'select-single' || activeLayerId !== entry.id) return;
+            L.DomEvent.stopPropagation(e);
+            toggleFeatureSelection(entry, leafletLayer, featureIndex);
+          });
+        },
+      });
+    }
+
+    function applyFeatureStyle(leafletLayer, selected) {
+      if (!leafletLayer.setStyle) return;
+      leafletLayer.setStyle(selected ? VECTOR_SELECTED_STYLE : VECTOR_BASE_STYLE);
+      if (leafletLayer instanceof L.CircleMarker) leafletLayer.setRadius(selected ? 7 : 5);
+    }
+
+    function toggleFeatureSelection(entry, leafletLayer, featureIndex) {
+      const nowSelected = !entry.selected.has(featureIndex);
+      if (nowSelected) {
+        entry.selected.add(featureIndex);
+      } else {
+        entry.selected.delete(featureIndex);
+      }
+      applyFeatureStyle(leafletLayer, nowSelected);
+      renderLayersPanel();
+    }
+
+    function getActiveVectorEntry() {
+      const entry = addedLayers.find((l) => l.id === activeLayerId && l.type === 'vector');
+      if (!entry) {
+        alert('No active vector layer. Click a vector layer\'s name in the Layers panel first.');
+        return null;
+      }
+      return entry;
+    }
+
+    // Deselects every feature on an entry (both individually- and
+    // rectangle-selected features live in the same entry.selected set, so
+    // one function cancels either kind of selection).
+    function clearSelection(entry) {
+      if (!entry || entry.selected.size === 0) return;
+      entry.selected = new Set();
+      entry.layer.eachLayer((leafletLayer) => applyFeatureStyle(leafletLayer, false));
+      renderLayersPanel();
+    }
+
+    function clearAllSelections() {
+      addedLayers.filter((l) => l.type === 'vector').forEach(clearSelection);
+    }
+
+    // Rebuilds the entry's map layer from its current (already-filtered)
+    // geojson. Deleting features only ever touches this in-memory
+    // entry.extra.geojson — the file it was imported from is never written
+    // to, so the original on disk is always left exactly as it was.
+    // Exporting always asks for a destination path, i.e. it saves an
+    // updated *copy*, never overwrites the source.
+    function rebuildVectorLayer(entry) {
+      map.removeLayer(entry.layer);
+      entry.layer = buildVectorLeafletLayer(entry);
+      if (entry.visible) map.addLayer(entry.layer);
+    }
+
+    function deleteSelectedFeatures(entry) {
+      const remaining = entry.extra.geojson.features.filter((_, idx) => !entry.selected.has(idx));
+      entry.extra.geojson = { ...entry.extra.geojson, features: remaining };
+      entry.selected = new Set();
+      rebuildVectorLayer(entry);
+      renderLayersPanel();
+    }
+
+    async function exportVectorLayer(id) {
+      const entry = addedLayers.find((l) => l.id === id);
+      if (!entry || entry.type !== 'vector') return;
+      // Always a "save as": the dialog lets the user pick a destination,
+      // so this never overwrites whatever file the layer was imported from.
+      await window.gisAPI.exportVector({
+        suggestedName: entry.label,
+        geojson: entry.extra.geojson,
+      });
+    }
+
+    // ---------- Selection tools (single click + drag rectangle) ----------
+
+    function setTool(toolName) {
+      currentTool = toolName;
+      document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tool === toolName);
+      });
+      if (toolName === 'select-box') {
+        map.dragging.disable();
+      } else {
+        map.dragging.enable();
+      }
+      // Selection and drawing are mutually exclusive modes sharing the same
+      // map clicks — switching to any select/pan tool exits drawing.
+      setDrawMode(null);
+      // Reuses the same crosshair-cursor class the draw tools use — "+"
+      // reads as "click to place/read a point" better than the default
+      // grab/grabbing-hand cursor. Set AFTER setDrawMode(null), which also
+      // toggles this same class (off, since mode is null) and would
+      // otherwise immediately undo this.
+      map.getContainer().classList.toggle('drawing-mode', toolName === 'pin');
+      if (toolName !== 'pin' && typeof pinMarker !== 'undefined' && pinMarker) {
+        map.removeLayer(pinMarker);
+        pinMarker = null;
+      }
+    }
+
+    document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => setTool(btn.dataset.tool));
+    });
+
+    let boxSelectState = null;
+
+    map.on('mousedown', (e) => {
+      if (currentTool !== 'select-box') return;
+      L.DomEvent.stop(e.originalEvent);
+      boxSelectState = {
+        start: e.latlng,
+        rectangle: L.rectangle([e.latlng, e.latlng], { color: '#00e5ff', weight: 1, dashArray: '4,3', fill: false }).addTo(
+          map
+        ),
+      };
+      map.on('mousemove', onBoxSelectMouseMove);
+      map.on('mouseup', onBoxSelectMouseUp);
+    });
+
+    function onBoxSelectMouseMove(e) {
+      if (!boxSelectState) return;
+      boxSelectState.rectangle.setBounds(L.latLngBounds(boxSelectState.start, e.latlng));
+    }
+
+    function onBoxSelectMouseUp(e) {
+      if (!boxSelectState) return;
+      const bounds = L.latLngBounds(boxSelectState.start, e.latlng);
+      cancelBoxSelectDrag();
+      selectFeaturesInBounds(bounds);
+    }
+
+    // Aborts an in-progress rectangle drag without selecting anything —
+    // used by Esc and right-click, and internally once a drag completes.
+    function cancelBoxSelectDrag() {
+      if (!boxSelectState) return;
+      map.removeLayer(boxSelectState.rectangle);
+      map.off('mousemove', onBoxSelectMouseMove);
+      map.off('mouseup', onBoxSelectMouseUp);
+      boxSelectState = null;
+    }
+
+    map.on('contextmenu', () => cancelBoxSelectDrag());
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (boxSelectState) {
+        cancelBoxSelectDrag();
+      } else {
+        clearAllSelections();
+      }
+    });
+
+    document.getElementById('btnClearSelection').addEventListener('click', () => {
+      cancelBoxSelectDrag();
+      clearAllSelections();
+    });
+
+    // Clicking empty map space while the single-select tool is active also
+    // cancels the active layer's selection (feature clicks stop propagation
+    // before reaching here, so this only fires on genuinely empty space).
+    map.on('click', () => {
+      if (currentTool !== 'select-single') return;
+      const entry = addedLayers.find((l) => l.id === activeLayerId && l.type === 'vector');
+      if (entry) clearSelection(entry);
+    });
+
+    // ---------- Pin tool: read off a point's coordinates without creating
+    // a feature — e.g. to copy a lat/lon and paste it into the
+    // Georeferencer window's point-entry form. ----------
+
+    let pinMarker = null;
+
+    map.on('click', (e) => {
+      if (currentTool !== 'pin') return;
+      if (pinMarker) map.removeLayer(pinMarker);
+
+      const lat = e.latlng.lat.toFixed(6);
+      const lon = e.latlng.lng.toFixed(6);
+      const coordText = `${lat}, ${lon}`;
+
+      const content = document.createElement('div');
+      content.innerHTML = `
+        <div style="margin-bottom:4px"><strong>Lat:</strong> ${lat}<br/><strong>Lon:</strong> ${lon}</div>
+      `;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'login-submit';
+      copyBtn.style.padding = '3px 8px';
+      copyBtn.style.fontSize = '11px';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        window.gisAPI.copyToClipboard(coordText);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => (copyBtn.textContent = 'Copy'), 1200);
+      });
+      content.appendChild(copyBtn);
+
+      pinMarker = L.marker(e.latlng, {
+        icon: L.divIcon({ className: 'pin-marker-icon', html: '<i class="bi bi-geo-alt-fill"></i>', iconSize: [20, 20], iconAnchor: [10, 20] }),
+      })
+        .addTo(map)
+        .bindPopup(content)
+        .openPopup();
+    });
+
+    // ---------- Draw new features (mirrors survey-admin-react's GISMap draw
+    // tool: click-to-accumulate points, explicit Complete/Cancel buttons —
+    // no double-click-to-finish, no Escape-to-cancel, matching that app
+    // exactly) ----------
+
+    let drawMode = null; // null | 'point' | 'line' | 'polygon'
+    let drawingPoints = []; // L.LatLng[], map click order
+    let drawPreviewLayer = null;
+    let drawnFeaturesEntryId = null;
+
+    const DRAW_MIN_POINTS = { point: 1, line: 2, polygon: 3, rectangle: 2 };
+
+    function clearDrawPreview() {
+      if (drawPreviewLayer) {
+        map.removeLayer(drawPreviewLayer);
+        drawPreviewLayer = null;
+      }
+    }
+
+    function updateDrawUI() {
+      document.querySelectorAll('.tool-btn[data-draw]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.draw === drawMode);
+      });
+      const completeBtn = document.getElementById('btnDrawComplete');
+      const cancelBtn = document.getElementById('btnDrawCancel');
+      const active = drawMode !== null;
+      // Rectangle and smart-split both auto-complete on a click (second
+      // corner / reconnecting to the source polygon) — nothing to manually
+      // "Complete" for either, only to cancel.
+      completeBtn.hidden = !active || drawMode === 'rectangle' || drawMode === 'smart-split';
+      cancelBtn.hidden = !active;
+      completeBtn.disabled = !active || drawingPoints.length < (DRAW_MIN_POINTS[drawMode] || 1);
+    }
+
+    function setDrawMode(mode) {
+      drawMode = mode;
+      drawingPoints = [];
+      clearDrawPreview();
+      resetSmartSplit();
+      // Leaflet's default grab/grabbing-hand cursor (from map.dragging being
+      // enabled) reads as "pan the map", not "click to place a point" — swap
+      // to a plain pointer while drawing.
+      map.getContainer().classList.toggle('drawing-mode', mode !== null);
+      if (mode !== null) {
+        // Entering a draw mode exits whatever select/pan tool was active —
+        // they'd otherwise fight over the same map clicks. Deselect every
+        // tool button (including Pan) rather than forcing Pan "active" —
+        // we're not panning, and leaving it enabled let a drag gesture
+        // (even a tiny one, easy to trigger while aiming for a precise
+        // point on a polygon edge) swallow the click as a pan instead of
+        // placing/snapping the point — most noticeable in Smart Draw, where
+        // the starting click has to land exactly on an existing edge.
+        currentTool = null;
+        document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => btn.classList.remove('active'));
+        if (mode === 'smart-split') {
+          map.dragging.disable();
+        } else {
+          map.dragging.enable();
+        }
+      }
+      // Deliberately does NOT touch currentTool, tool-button active
+      // classes, or re-enable dragging when mode is null — setTool() is
+      // the only thing that owns those, and it already calls this function
+      // as its last step to clear any in-progress drawing. This function
+      // doing it too previously stomped whatever tool setTool() had just
+      // switched to (e.g. clicking Pin, or even Select-by-Rectangle, would
+      // immediately get reset back to Pan because setTool() unconditionally
+      // calls setDrawMode(null) at the end). Callers that finish/cancel a
+      // draw and want to land back on Pan call setTool('pan') explicitly
+      // instead of calling this directly.
+      updateDrawUI();
+    }
+
+    // Four corners of the axis-aligned rectangle spanning two opposite
+    // corners, in clockwise order — this is what gets sent as a Polygon.
+    function rectangleCorners(a, b) {
+      return [
+        L.latLng(a.lat, a.lng),
+        L.latLng(a.lat, b.lng),
+        L.latLng(b.lat, b.lng),
+        L.latLng(b.lat, a.lng),
+      ];
+    }
+
+    // A small marker at every point actually placed (clicked), separate from
+    // the cursor-following rubber-band shape — so each click's exact
+    // location stays visible once the cursor moves on, same as the React
+    // app marking every drawn vertex.
+    function vertexMarker(latlng) {
+      return L.circleMarker(latlng, { radius: 5, color: '#00e5ff', fillColor: '#00e5ff', fillOpacity: 1, weight: 2 });
+    }
+
+    // ---------- Live length/area while drawing (mirrors Map.tsx's
+    // draw-distance / draw-area labels) ----------
+
+    // Same hand-rolled haversine formula survey-admin-react's Map.tsx uses
+    // for its live per-segment distance labels (not Leaflet's own
+    // distanceTo, just to match their numbers exactly).
+    function haversineMeters(a, b) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(b.lat - a.lat);
+      const dLng = toRad(b.lng - a.lng);
+      const sa =
+        Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(sa), Math.sqrt(1 - sa));
+    }
+
+    function formatDistance(m) {
+      return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`;
+    }
+
+    function formatArea(m2) {
+      return m2 >= 1000000 ? `${(m2 / 1000000).toFixed(2)} km²` : `${m2.toFixed(2)} m²`;
+    }
+
+    // Same geodesic spherical-excess formula survey-admin-react's Map.tsx
+    // gets from geolib's getAreaOfPolygon (not a planar shoelace sum).
+    function geodesicAreaMeters(ring) {
+      const R = 6378137;
+      const toRad = (d) => (d * Math.PI) / 180;
+      let total = 0;
+      const n = ring.length;
+      for (let i = 0; i < n; i++) {
+        const p1 = ring[(i - 1 + n) % n];
+        const p2 = ring[i];
+        const p3 = ring[(i + 1) % n];
+        total += (toRad(p3.lng) - toRad(p1.lng)) * Math.sin(toRad(p2.lat));
+      }
+      return Math.abs((total * R * R) / 2);
+    }
+
+    // A plain Leaflet marker carrying a styled text label — stands in for
+    // the white-fill/black-halo SVG text Map.tsx draws for its live
+    // measurements, since Leaflet has no raw SVG-text primitive of its own.
+    function measureLabel(latlng, text) {
+      return L.marker(latlng, {
+        icon: L.divIcon({ className: 'draw-measure-label', html: text, iconSize: null }),
+        interactive: false,
+      });
+    }
+
+    function midpointOffset(a, b) {
+      // Same idea as Map.tsx's LABEL_OFFSET: nudge the label off the line
+      // itself (perpendicular, in screen space) so it doesn't sit directly
+      // on top of the cyan preview line.
+      const pa = map.latLngToLayerPoint(a);
+      const pb = map.latLngToLayerPoint(b);
+      const mid = L.point((pa.x + pb.x) / 2, (pa.y + pb.y) / 2);
+      const dx = pb.x - pa.x;
+      const dy = pb.y - pa.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const offset = L.point((-dy / len) * 12, (dx / len) * 12);
+      return map.layerPointToLatLng(L.point(mid.x + offset.x, mid.y + offset.y));
+    }
+
+    function addSegmentDistanceLabels(group, points) {
+      for (let i = 0; i < points.length - 1; i++) {
+        const dist = haversineMeters(points[i], points[i + 1]);
+        group.addLayer(measureLabel(midpointOffset(points[i], points[i + 1]), formatDistance(dist)));
+      }
+    }
+
+    function addAreaLabel(group, ring) {
+      if (ring.length < 3) return;
+      const lat = ring.reduce((sum, p) => sum + p.lat, 0) / ring.length;
+      const lng = ring.reduce((sum, p) => sum + p.lng, 0) / ring.length;
+      group.addLayer(measureLabel(L.latLng(lat, lng), formatArea(geodesicAreaMeters(ring))));
+    }
+
+    function redrawDrawPreview(extraPoint) {
+      clearDrawPreview();
+      const group = L.layerGroup();
+
+      if (drawMode === 'rectangle') {
+        if (drawingPoints.length === 0) return;
+        group.addLayer(vertexMarker(drawingPoints[0]));
+        const second = extraPoint || drawingPoints[1];
+        if (second) {
+          const corners = rectangleCorners(drawingPoints[0], second);
+          group.addLayer(L.polygon(corners, { color: '#00e5ff', weight: 2, dashArray: '4,3', fillOpacity: 0.15 }));
+          addAreaLabel(group, corners);
+        }
+        drawPreviewLayer = group.addTo(map);
+        return;
+      }
+
+      if (drawingPoints.length === 0) return;
+      drawingPoints.forEach((p) => group.addLayer(vertexMarker(p)));
+
+      const points = extraPoint ? [...drawingPoints, extraPoint] : drawingPoints;
+      if (points.length >= 2) {
+        const shapeOptions = { color: '#00e5ff', weight: 2, dashArray: '4,3' };
+        group.addLayer(
+          drawMode === 'polygon'
+            ? L.polygon(points, { ...shapeOptions, fillOpacity: 0.15 })
+            : L.polyline(points, shapeOptions)
+        );
+        addSegmentDistanceLabels(group, points);
+        if (drawMode === 'polygon' && points.length >= 3) addAreaLabel(group, points);
+      }
+      drawPreviewLayer = group.addTo(map);
+    }
+
+    document.querySelectorAll('.tool-btn[data-draw]').forEach((btn) => {
+      btn.addEventListener('click', () => setDrawMode(drawMode === btn.dataset.draw ? null : btn.dataset.draw));
+    });
+
+    // Shared by the map's own click handler AND every feature layer's click
+    // handler (see buildFeatureLayer) — a draw tool needs every click to go
+    // through this regardless of whether it happened to land on an existing
+    // feature. Smart Draw in particular MUST receive clicks that land on a
+    // polygon's edge (that's the whole point of it), so feature layers defer
+    // to this instead of treating that click as a selection while drawing.
+    function handleMapDrawClick(latlng) {
+      if (!drawMode) return;
+      if (drawMode === 'point') {
+        // Single click places the one and only point — no further
+        // placement, matching the React app exactly.
+        if (drawingPoints.length === 0) drawingPoints = [latlng];
+        redrawDrawPreview();
+        updateDrawUI();
+        return;
+      }
+      if (drawMode === 'rectangle') {
+        if (drawingPoints.length === 0) {
+          drawingPoints = [latlng];
+          redrawDrawPreview();
+          updateDrawUI();
+        } else {
+          // Second corner: auto-completes immediately, matching the React
+          // app — no separate Complete step for rectangles.
+          const corners = rectangleCorners(drawingPoints[0], latlng);
+          submitDrawnFeature(corners.map((p) => [p.lng, p.lat]), 'Polygon');
+        }
+        return;
+      }
+      if (drawMode === 'smart-split') {
+        handleSmartSplitClick(latlng);
+        return;
+      }
+      drawingPoints.push(latlng);
+      redrawDrawPreview();
+      updateDrawUI();
+    }
+
+    map.on('click', (e) => handleMapDrawClick(e.latlng));
+
+    map.on('mousemove', (e) => {
+      if (drawMode === 'smart-split') {
+        if (smartSplit) redrawSmartSplitPreview(e.latlng);
+        return;
+      }
+      if (!drawMode || drawMode === 'point' || drawingPoints.length === 0) return;
+      redrawDrawPreview(e.latlng); // live rubber-band to the cursor
+    });
+
+    document.getElementById('btnDrawCancel').addEventListener('click', () => setTool('pan'));
+
+    document.getElementById('btnDrawComplete').addEventListener('click', () => {
+      if (!drawMode || drawingPoints.length < (DRAW_MIN_POINTS[drawMode] || 1)) return;
+      const typeByMode = { point: 'Point', line: 'LineString', polygon: 'Polygon' };
+      const coordinates =
+        drawMode === 'point'
+          ? [drawingPoints[0].lng, drawingPoints[0].lat]
+          : drawingPoints.map((p) => [p.lng, p.lat]);
+      submitDrawnFeature(coordinates, typeByMode[drawMode]);
+    });
+
+    // Shared by the Complete button (point/line/polygon) and rectangle's
+    // auto-complete-on-second-click.
+    async function submitDrawnFeature(coordinates, type) {
+      const completeBtn = document.getElementById('btnDrawComplete');
+      completeBtn.disabled = true;
+      try {
+        const res = await authFetch('/survey/createPolygon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coordinates, type }),
+        });
+        const result = await res.json();
+        addDrawnFeatureToMap(result);
+        setTool('pan');
+      } catch (err) {
+        console.error('Failed to save drawn feature', err);
+        if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
+          alert('Failed to save feature: ' + err.message);
+        }
+        completeBtn.disabled = false;
+      }
+    }
+
+    // Adds a just-created feature (createPolygon's response: { gisTag, nodes })
+    // to a dedicated "Drawn Features" layer, reusing the same node-ID
+    // resolution and rendering used for loaded survey features.
+    function addDrawnFeatureToMap(result) {
+      let entry = addedLayers.find((l) => l.id === drawnFeaturesEntryId);
+      if (!entry) {
+        const { id, paneName } = createLayerPane();
+        entry = registerLayerEntry({
+          id,
+          paneName,
+          type: 'survey-features',
+          key: 'drawn-features',
+          label: 'Drawn Features',
+          icon: 'bi-pencil-fill',
+          layer: L.layerGroup(),
+          visible: true,
+        });
+        drawnFeaturesEntryId = entry.id;
+      }
+      const nodeMap = new Map((result.nodes || []).map((n) => [String(n.id), n.coordinates]));
+      const latlngs = resolveTagLatLngs(result.gisTag, nodeMap);
+      const layer = buildFeatureLayer(result.gisTag, latlngs, entry.paneName);
+      if (layer) entry.layer.addLayer(layer);
+    }
+
+    // ---------- Smart Draw (trace a new plot sharing an existing polygon's
+    // boundary) ----------
+    // Click on an existing polygon's (the land parcel's) edge to start;
+    // every new side you draw is only the part that ISN'T already shared
+    // with that polygon. Closing back onto the same polygon's boundary
+    // completes the shape — but there are always two valid closed shapes at
+    // that point (one on each side of what you drew), so a modal asks which
+    // one is the plot you meant. The land parcel itself is never modified
+    // either way; this only creates the plot you pick.
+
+    const SNAP_TOLERANCE_PX = 12;
+    let smartSplit = null; // { ring, sourceLayer, entry, exit }
+    let smartSplitPreviewLayers = []; // the two candidate shapes, shown while the choice modal is open
+    let smartSplitCandidates = null; // [candidateA, candidateB] latlng rings, set by finishSmartSplit
+
+    function resetSmartSplit() {
+      smartSplit = null;
+      smartSplitCandidates = null;
+      smartSplitPreviewLayers.forEach((l) => map.removeLayer(l));
+      smartSplitPreviewLayers = [];
+      document.getElementById('splitModal').hidden = true;
+    }
+
+    // Every polygon currently on the map that a split can snap to: imported
+    // vector layers and the survey/drawn-feature layer groups. Excludes
+    // points/lines and base/raster layers.
+    function forEachPolygonSubLayer(callback) {
+      addedLayers.forEach((entry) => {
+        if (!entry.visible || (entry.type !== 'vector' && entry.type !== 'survey-features')) return;
+        entry.layer.eachLayer((sub) => {
+          if (sub instanceof L.Polygon) callback(sub, entry);
+        });
+      });
+    }
+
+    function projectPointOnSegment(p, a, b) {
+      const abx = b.x - a.x;
+      const aby = b.y - a.y;
+      const lenSq = abx * abx + aby * aby;
+      let t = lenSq === 0 ? 0 : ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      return { point: L.point(a.x + abx * t, a.y + aby * t), t };
+    }
+
+    // Nearest point lying ON any polygon's boundary edge, within pixel
+    // tolerance of `latlng` — snapping is done in screen space so it works
+    // the same regardless of zoom level.
+    function findNearestPolygonEdgePoint(latlng) {
+      const clickPt = map.latLngToContainerPoint(latlng);
+      let best = null;
+      forEachPolygonSubLayer((sub) => {
+        const rawRings = sub.getLatLngs();
+        const ring = Array.isArray(rawRings[0]) ? rawRings[0] : rawRings;
+        for (let i = 0; i < ring.length; i++) {
+          const a = map.latLngToContainerPoint(ring[i]);
+          const b = map.latLngToContainerPoint(ring[(i + 1) % ring.length]);
+          const { point, t } = projectPointOnSegment(clickPt, a, b);
+          const dist = clickPt.distanceTo(point);
+          if (dist <= SNAP_TOLERANCE_PX && (!best || dist < best.dist)) {
+            best = { dist, edgeIndex: i, t, ring, sourceLayer: sub, latlng: map.containerPointToLatLng(point) };
+          }
+        }
+      });
+      return best;
+    }
+
+    function handleSmartSplitClick(latlng) {
+      const snap = findNearestPolygonEdgePoint(latlng);
+
+      if (!smartSplit) {
+        if (!snap) {
+          alert('Click on the edge of an existing polygon (a land parcel) to start.');
+          return;
+        }
+        smartSplit = { ring: snap.ring, sourceLayer: snap.sourceLayer, entry: snap };
+        drawingPoints = [];
+        redrawSmartSplitPreview();
+        return;
+      }
+
+      if (snap && snap.sourceLayer === smartSplit.sourceLayer) {
+        // Reconnected to the same parcel's boundary — close the shape here.
+        smartSplit.exit = snap;
+        finishSmartSplit();
+        return;
+      }
+
+      drawingPoints.push(latlng);
+      redrawSmartSplitPreview();
+    }
+
+    function redrawSmartSplitPreview(cursorLatLng) {
+      clearDrawPreview();
+      if (!smartSplit) return;
+      const group = L.layerGroup();
+      group.addLayer(
+        L.circleMarker(smartSplit.entry.latlng, { radius: 6, color: '#22c55e', fillColor: '#22c55e', fillOpacity: 1, weight: 2 })
+      );
+      drawingPoints.forEach((p) => group.addLayer(vertexMarker(p)));
+      const chainPoints = [smartSplit.entry.latlng, ...drawingPoints, ...(cursorLatLng ? [cursorLatLng] : [])];
+      if (chainPoints.length >= 2) {
+        group.addLayer(L.polyline(chainPoints, { color: '#00e5ff', weight: 2, dashArray: '4,3' }));
+        addSegmentDistanceLabels(group, chainPoints);
+      }
+      drawPreviewLayer = group.addTo(map);
+    }
+
+    // Builds the ring with entry/exit inserted as real vertices at their
+    // edge positions (sorted by position-along-edge when they share one),
+    // and returns both pieces' indices into it.
+    function buildAugmentedRing(ring, entry, exit) {
+      const insertions = [
+        { edgeIndex: entry.edgeIndex, t: entry.t, point: entry.latlng, tag: 'entry' },
+        { edgeIndex: exit.edgeIndex, t: exit.t, point: exit.latlng, tag: 'exit' },
+      ];
+      const augmented = [];
+      const indexOf = {};
+      for (let i = 0; i < ring.length; i++) {
+        augmented.push(ring[i]);
+        insertions
+          .filter((ins) => ins.edgeIndex === i)
+          .sort((a, b) => a.t - b.t)
+          .forEach((ins) => {
+            indexOf[ins.tag] = augmented.length;
+            augmented.push(ins.point);
+          });
+      }
+      return { augmented, entryIndex: indexOf.entry, exitIndex: indexOf.exit };
+    }
+
+    function ringArcForward(augmented, fromIndex, toIndex) {
+      const n = augmented.length;
+      const result = [];
+      let i = fromIndex;
+      while (true) {
+        result.push(augmented[i]);
+        if (i === toIndex) break;
+        i = (i + 1) % n;
+      }
+      return result;
+    }
+
+    // Rough planar shoelace area — only used to label pieces "A"/"B" with a
+    // relative percentage, not as a surveyed/geodesic area.
+    function ringArea(ring) {
+      let area = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const p1 = ring[i];
+        const p2 = ring[(i + 1) % ring.length];
+        area += p1.lng * p2.lat - p2.lng * p1.lat;
+      }
+      return Math.abs(area / 2);
+    }
+
+    // Closing the shape: build both possible new plots from the drawn chain
+    // plus each of the two arcs of the land boundary between entry and
+    // exit — one on each side of what you drew. Neither choice touches the
+    // land parcel's own boundary; both are just candidate NEW plots. Which
+    // one is actually intended isn't always "the smaller one" (you might be
+    // drawing a plot that takes up most of the parcel), so ask instead of
+    // guessing.
+    function finishSmartSplit() {
+      const { ring, entry, exit } = smartSplit;
+      const { augmented, entryIndex, exitIndex } = buildAugmentedRing(ring, entry, exit);
+      const chain = drawingPoints; // interior points only, entry-to-exit order
+
+      const arcEntryToExit = ringArcForward(augmented, entryIndex, exitIndex);
+      const arcExitToEntry = ringArcForward(augmented, exitIndex, entryIndex);
+
+      const candidateA = [...arcEntryToExit, ...[...chain].reverse()];
+      const candidateB = [...arcExitToEntry, ...chain];
+      smartSplitCandidates = [candidateA, candidateB];
+
+      const totalArea = ringArea(ring);
+      const areaA = ringArea(candidateA);
+      const areaB = ringArea(candidateB);
+      document.getElementById('splitPctA').textContent = totalArea ? Math.round((areaA / totalArea) * 100) : '—';
+      document.getElementById('splitPctB').textContent = totalArea ? Math.round((areaB / totalArea) * 100) : '—';
+
+      smartSplitPreviewLayers.forEach((l) => map.removeLayer(l));
+      smartSplitPreviewLayers = [
+        L.polygon(candidateA, { color: '#fb8c00', weight: 2, dashArray: '6,4', fillOpacity: 0.2 }).addTo(map),
+        L.polygon(candidateB, { color: '#3b82f6', weight: 2, dashArray: '6,4', fillOpacity: 0.2 }).addTo(map),
+      ];
+      clearDrawPreview();
+
+      document.querySelector('input[name="splitChoice"][value="0"]').checked = true;
+      document.getElementById('splitModal').hidden = false;
+    }
+
+    document.getElementById('splitModalClose').addEventListener('click', () => {
+      resetSmartSplit();
+      setDrawMode('smart-split'); // stay in the tool, just abandon this attempt
+    });
+
+    document.getElementById('splitConfirm').addEventListener('click', () => {
+      const choice = Number(document.querySelector('input[name="splitChoice"]:checked').value);
+      const chosenRing = smartSplitCandidates[choice];
+      resetSmartSplit();
+      submitDrawnFeature(chosenRing.map((p) => [p.lng, p.lat]), 'Polygon');
+    });
+
+    function selectFeaturesInBounds(bounds) {
+      const entry = getActiveVectorEntry();
+      if (!entry) return;
+      entry.layer.eachLayer((leafletLayer) => {
+        const hit = leafletLayer.getLatLng
+          ? bounds.contains(leafletLayer.getLatLng())
+          : leafletLayer.getBounds && bounds.intersects(leafletLayer.getBounds());
+        if (!hit) return;
+        if (!entry.selected.has(leafletLayer.__fidx)) {
+          entry.selected.add(leafletLayer.__fidx);
+          applyFeatureStyle(leafletLayer, true);
+        }
+      });
+      renderLayersPanel();
+    }
+
+    document.getElementById('btnDeleteSelected').addEventListener('click', () => {
+      const entry = getActiveVectorEntry();
+      if (!entry) return;
+      if (entry.selected.size === 0) {
+        alert('No features selected on the active layer. Use the select tools first.');
+        return;
+      }
+      const confirmed = confirm(
+        `Delete ${entry.selected.size} selected feature(s) from "${entry.label}"?\n\n` +
+          'This only changes the copy open in the app — the original file on disk is left untouched. ' +
+          'Use Export to save the result as a new file.'
+      );
+      if (confirmed) deleteSelectedFeatures(entry);
+    });
+
+    // ---------- Raster import / export ----------
+
+    async function importRaster() {
+      // Routed through gis_io_bridge.py (GDAL): any format GDAL can read
+      // (GeoTIFF, IMG, JP2, plain PNG/JPEG, ...) comes back as a flat PNG
+      // preview plus EPSG:4326 bounds, so the renderer never needs to know
+      // the source format.
+      const result = await window.gisAPI.importRaster();
+      if (!result) return;
+
+      const bounds = result.bounds || map.getBounds();
+      const { id, paneName } = createLayerPane();
+      const layer = L.imageOverlay(result.pngDataUrl, bounds, { opacity: 1, pane: paneName });
+      const entry = registerLayerEntry({
+        id,
+        paneName,
+        type: 'raster',
+        key: 'raster-' + result.name,
+        label: result.name,
+        icon: 'bi-image',
+        layer,
+        visible: true,
+      });
+
+      if (result.bounds) {
+        map.fitBounds(result.bounds);
+      } else {
+        console.warn(`${result.name} has no CRS/georeference; placed over the current view.`);
+      }
+      return entry;
+    }
+
+    // ---------- Georeferencer ----------
+    // Runs in its own window (src/georeferencer.html) so it behaves like a
+    // real tool window rather than a modal glued to the main canvas. This
+    // window just opens it and listens for the finished result.
+
+    document.getElementById('btnGeoreference').addEventListener('click', () => {
+      window.gisAPI.georefOpenWindow();
+    });
+
+    window.gisAPI.onGeorefResult((result) => {
+      const { id, paneName } = createLayerPane();
+      const layer = L.imageOverlay(result.pngDataUrl, result.bounds, { opacity: 1, pane: paneName });
+      registerLayerEntry({
+        id,
+        paneName,
+        type: 'raster',
+        key: 'georef-' + Date.now(),
+        label: 'Georeferenced: ' + (result.sourceName || 'image'),
+        icon: 'bi-geo-alt-fill',
+        layer,
+        visible: true,
+      });
+      map.fitBounds(result.bounds);
+    });
+
+    async function exportRasterView() {
+      const mapCanvas = document.getElementById('mapCanvas');
+      const bounds = mapCanvas.getBoundingClientRect();
+      const zoomFactor = window.devicePixelRatio || 1;
+      await window.gisAPI.exportRaster({
+        suggestedName: 'map-export.png',
+        rect: {
+          x: Math.round(bounds.left * zoomFactor),
+          y: Math.round(bounds.top * zoomFactor),
+          width: Math.round(bounds.width * zoomFactor),
+          height: Math.round(bounds.height * zoomFactor),
+        },
+      });
+    }
+
+    document.getElementById('btnImportVector').addEventListener('click', importVector);
+    document.getElementById('btnImportRaster').addEventListener('click', importRaster);
+    document.getElementById('btnExportRaster').addEventListener('click', exportRasterView);
+    document.getElementById('btnExportVector').addEventListener('click', () => {
+      const lastVector = [...addedLayers].reverse().find((l) => l.type === 'vector');
+      if (!lastVector) {
+        alert('No vector layer to export. Import or select one first.');
+        return;
+      }
+      exportVectorLayer(lastVector.id);
+    });
+  </script>
+</body>
+</html>
