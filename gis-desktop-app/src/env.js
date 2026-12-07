@@ -10,7 +10,7 @@
  */
 const PROFILES = {
   development: {
-    reportApiUrl: 'http://localhost:3001',
+    reportApiUrl: 'https://report-api.capitalsolutionpointpvtltd.in',
   },
   production: {
     reportApiUrl: 'https://report-api.capitalsolutionpointpvtltd.in',

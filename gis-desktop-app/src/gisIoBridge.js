@@ -7,9 +7,28 @@ const readline = require('readline');
 // order. GIS_IO_PYTHON lets a user/dev override explicitly. The QGIS path is
 // what this machine actually has (QGIS ships a complete, working GDAL/OGR/
 // PROJ stack in its bundled interpreter) — see gis-io-layer/README.md.
+// Any installed QGIS (newest version first) — its bundled interpreter has a
+// working GDAL/OGR/PROJ stack — so no exact QGIS version is hard-coded.
+function findQgisPythons() {
+  const found = [];
+  const scan = (base) => {
+    const apps = path.join(base, 'apps');
+    let pys = [];
+    try { pys = fs.readdirSync(apps).filter((x) => /^Python\d+$/i.test(x)); } catch { return; }
+    pys.forEach((py) => found.push(path.join(apps, py, 'python.exe')));
+  };
+  try {
+    fs.readdirSync('C:\\Program Files')
+      .filter((d) => /^QGIS/i.test(d))
+      .forEach((d) => scan(path.join('C:\\Program Files', d)));
+  } catch { /* not Windows / no Program Files */ }
+  ['C:\\OSGeo4W', 'C:\\OSGeo4W64'].forEach(scan);
+  return found.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+}
+
 const PYTHON_CANDIDATES = [
   process.env.GIS_IO_PYTHON,
-  'C:\\Program Files\\QGIS 3.44.15\\apps\\Python312\\python.exe',
+  ...findQgisPythons(),
   'python',
 ].filter(Boolean);
 

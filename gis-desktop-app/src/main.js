@@ -204,6 +204,16 @@ ipcMain.on('georef:completed', (_event, result) => {
   }
 });
 
+ipcMain.handle('georef:exportTiff', async (_event, { suggestedName, pngBase64, gcps, tps }) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Georeferenced GeoTIFF',
+    defaultPath: suggestedName || 'georeferenced.tif',
+    filters: [{ name: 'GeoTIFF', extensions: ['tif', 'tiff'] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  return gisIo.call('export_georef_tiff', { png_base64: pngBase64, gcps, tps, out_path: result.filePath });
+});
+
 ipcMain.handle('raster:export', async (_event, { suggestedName, rect }) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Export Map as Raster',
@@ -216,3 +226,25 @@ ipcMain.handle('raster:export', async (_event, { suggestedName, rect }) => {
   await fs.promises.writeFile(result.filePath, image.toPNG());
   return { filePath: result.filePath };
 });
+
+// ---------- Dev live-reload (never runs in a packaged build) ----------
+// Saving index.html / styles.css / georeferencer.html / preload scripts
+// reloads the open windows; saving a main-process file (main.js, env.js,
+// gisIoBridge.js) restarts the whole app.
+if (!app.isPackaged) {
+  const MAIN_PROCESS_FILES = new Set(['main.js', 'env.js', 'gisIoBridge.js']);
+  let reloadTimer = null;
+  fs.watch(__dirname, { recursive: true }, (_event, filename) => {
+    if (!filename) return;
+    const base = path.basename(filename);
+    clearTimeout(reloadTimer); // editors often fire several events per save
+    reloadTimer = setTimeout(() => {
+      if (MAIN_PROCESS_FILES.has(base)) {
+        app.relaunch();
+        app.exit(0);
+      } else {
+        BrowserWindow.getAllWindows().forEach((w) => w.webContents.reloadIgnoringCache());
+      }
+    }, 150);
+  });
+}

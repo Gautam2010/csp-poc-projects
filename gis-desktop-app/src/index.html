@@ -54,6 +54,7 @@
     <button class="tool-btn" id="btnImportRaster" title="Import Raster Layer (GeoTIFF/Image)"><i class="bi bi-image"></i></button>
     <button class="tool-btn" id="btnExportVector" title="Export Vector Layer"><i class="bi bi-file-earmark-arrow-down"></i></button>
     <button class="tool-btn" id="btnExportRaster" title="Export Map as Raster (PNG)"><i class="bi bi-file-image"></i></button>
+    <button class="tool-btn tool-btn-text" id="btnGeorefImage" title="Georeference Image: place an image over the current map, move/rotate/resize it, then pin it with draggable GCPs (rubber sheet)"><i class="bi bi-pin-map"></i><span>Georeference Image</span></button>
     <button class="tool-btn" id="btnGeoreference" title="Georeferencer: import and georeference an image"><i class="bi bi-geo"></i></button>
     <div class="toolbar-sep"></div>
     <button class="tool-btn" id="btnLoadFeatures" title="Load Survey Features (current map view)"><i class="bi bi-pin-map-fill"></i></button>
@@ -62,6 +63,8 @@
     <button class="tool-btn" id="toolSelectSingle" data-tool="select-single" title="Select Feature (click one at a time on the active layer)"><i class="bi bi-cursor"></i></button>
     <button class="tool-btn" id="toolSelectBox" data-tool="select-box" title="Select Features by Rectangle (active layer)"><i class="bi bi-bounding-box-circles"></i></button>
     <button class="tool-btn" id="toolPin" data-tool="pin" title="Pin: click the map to read off a point's coordinates (doesn't create a feature)"><i class="bi bi-crosshair"></i></button>
+    <button class="tool-btn" id="toolMeasure" data-tool="measure" title="Measure distance (m): click points, double-click / right-click / Enter to finish, Backspace to undo, Esc to cancel"><i class="bi bi-rulers"></i></button>
+    <button class="tool-btn" id="btnClearMeasure" title="Clear all measurements"><i class="bi bi-eraser"></i></button>
     <button class="tool-btn" id="btnClearSelection" title="Clear Selection (Esc)"><i class="bi bi-x-square"></i></button>
     <button class="tool-btn" id="btnDeleteSelected" title="Delete Selected Features"><i class="bi bi-trash"></i></button>
     <div class="toolbar-sep"></div>
@@ -1060,6 +1063,7 @@
             ${entry.selected && entry.selected.size ? `<span class="selected-badge">${entry.selected.size} selected</span>` : ''}
           </span>
           <span class="layer-actions">
+            ${entry.georefExport ? `<button class="layer-action" data-export-tif-id="${entry.id}" title="Export georeferenced GeoTIFF"><i class="bi bi-file-earmark-image"></i></button>` : ''}
             ${entry.type === 'vector' ? `<button class="layer-action" data-export-id="${entry.id}" title="Export layer"><i class="bi bi-download"></i></button>` : ''}
             <button class="layer-action" data-remove-id="${entry.id}" title="Remove layer"><i class="bi bi-x-lg"></i></button>
           </span>
@@ -1083,6 +1087,13 @@
 
       layersContainer.querySelectorAll('[data-remove-id]').forEach((btn) => {
         btn.addEventListener('click', () => removeLayer(Number(btn.dataset.removeId)));
+      });
+
+      layersContainer.querySelectorAll('[data-export-tif-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const entry = addedLayers.find((l) => l.id === Number(btn.dataset.exportTifId));
+          if (entry && entry.georefExport) window.exportGeorefTiff(entry.georefExport);
+        });
       });
 
       layersContainer.querySelectorAll('[data-export-id]').forEach((btn) => {
@@ -1351,7 +1362,8 @@
       // grab/grabbing-hand cursor. Set AFTER setDrawMode(null), which also
       // toggles this same class (off, since mode is null) and would
       // otherwise immediately undo this.
-      map.getContainer().classList.toggle('drawing-mode', toolName === 'pin');
+      map.getContainer().classList.toggle('drawing-mode', toolName === 'pin' || toolName === 'measure');
+      onMeasureToolChange(toolName);
       if (toolName !== 'pin' && typeof pinMarker !== 'undefined' && pinMarker) {
         map.removeLayer(pinMarker);
         pinMarker = null;
@@ -1462,6 +1474,181 @@
         .openPopup();
     });
 
+    // ---------- Measure tool (temporary, AutoCAD-style rubber band) ----------
+    // Measurements live only in this layer group — never saved to any layer.
+    // Click to place vertices; a dashed rubber-band segment follows the
+    // cursor with a live length/bearing label. Double-click, right-click or
+    // Enter finishes; Esc cancels the in-progress one; Backspace undoes the
+    // last vertex; the eraser button clears all.
+    const measureGroup = L.layerGroup().addTo(map);
+    let measureState = null;
+
+    function fmtMeters(m) {
+      return m.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m';
+    }
+    function bearingDeg(a, b) {
+      const toR = Math.PI / 180;
+      const y = Math.sin((b.lng - a.lng) * toR) * Math.cos(b.lat * toR);
+      const x = Math.cos(a.lat * toR) * Math.sin(b.lat * toR) -
+        Math.sin(a.lat * toR) * Math.cos(b.lat * toR) * Math.cos((b.lng - a.lng) * toR);
+      return ((Math.atan2(y, x) / toR) + 360) % 360;
+    }
+    function pathLength(pts) {
+      let d = 0;
+      for (let i = 1; i < pts.length; i++) d += map.distance(pts[i - 1], pts[i]);
+      return d;
+    }
+    function mtLabel(latlng, html, cls) {
+      return L.marker(latlng, {
+        interactive: false,
+        keyboard: false,
+        icon: L.divIcon({ className: 'measure-label ' + (cls || ''), html, iconSize: null }),
+      }).addTo(measureGroup);
+    }
+    // Segment length label centred on the segment and rotated to run along
+    // it (kept upright), like an AutoCAD aligned dimension.
+    function segLabelHtml(a, b) {
+      const pa = map.latLngToLayerPoint(a), pb = map.latLngToLayerPoint(b);
+      let ang = Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180 / Math.PI;
+      if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+      return `<span style="transform:translate(-50%,-100%) rotate(${ang}deg)">${fmtMeters(map.distance(a, b))}</span>`;
+    }
+    function segLabel(a, b, cls) {
+      return mtLabel(midpoint(a, b), segLabelHtml(a, b), 'seg ' + (cls || ''));
+    }
+    // Geodesic area (m²) of the ring closed back to the first point.
+    function ringArea(pts) {
+      if (pts.length < 3) return 0;
+      const R = 6378137, toR = Math.PI / 180;
+      let a = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+        a += (p2.lng - p1.lng) * toR * (2 + Math.sin(p1.lat * toR) + Math.sin(p2.lat * toR));
+      }
+      return Math.abs(a * R * R / 2);
+    }
+    function fmtArea(m2) {
+      return m2.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m²';
+    }
+    function midpoint(a, b) {
+      return L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2);
+    }
+
+    function addMeasureVertex(latlng) {
+      measureState.vertexMarkers.push(
+        L.circleMarker(latlng, { radius: 4, color: '#111', weight: 1, fillColor: '#facc15', fillOpacity: 1, interactive: false }).addTo(measureGroup)
+      );
+    }
+    function startMeasure(latlng) {
+      measureState = {
+        points: [latlng],
+        line: L.polyline([latlng], { color: '#facc15', weight: 2, interactive: false }).addTo(measureGroup),
+        rubber: L.polyline([latlng, latlng], { color: '#facc15', weight: 1.5, dashArray: '6 6', interactive: false }).addTo(measureGroup),
+        vertexMarkers: [],
+        segLabels: [],
+        liveLabel: null,
+        rubberLabel: null,
+      };
+      addMeasureVertex(latlng);
+    }
+
+    function onMeasureClick(e) {
+      if (currentTool !== 'measure') return;
+      if (!measureState) { startMeasure(e.latlng); return; }
+      const pts = measureState.points;
+      const last = pts[pts.length - 1];
+      if (map.distance(last, e.latlng) === 0) return; // second click of a dblclick
+      pts.push(e.latlng);
+      measureState.line.setLatLngs(pts);
+      addMeasureVertex(e.latlng);
+      measureState.segLabels.push(segLabel(last, e.latlng));
+    }
+
+    function onMeasureMove(e) {
+      if (currentTool !== 'measure' || !measureState) return;
+      const pts = measureState.points;
+      const last = pts[pts.length - 1];
+      measureState.rubber.setLatLngs([last, e.latlng]);
+      const seg = map.distance(last, e.latlng);
+      const live = pts.concat([e.latlng]);
+      const html = `<div><b>${fmtMeters(seg)}</b> &lt; ${bearingDeg(last, e.latlng).toFixed(1)}°</div>` +
+        (pts.length > 1 ? `<div>Total: ${fmtMeters(pathLength(pts) + seg)}</div>` : '') +
+        (live.length > 2 ? `<div>Area: ${fmtArea(ringArea(live))}</div>` : '');
+      // Live length label riding on the rubber-band segment itself.
+      if (!measureState.rubberLabel) {
+        measureState.rubberLabel = segLabel(last, e.latlng, 'rubber');
+      } else {
+        measureState.rubberLabel.setLatLng(midpoint(last, e.latlng));
+        const rel = measureState.rubberLabel.getElement();
+        if (rel) rel.innerHTML = segLabelHtml(last, e.latlng);
+      }
+      if (!measureState.liveLabel) {
+        measureState.liveLabel = mtLabel(e.latlng, html, 'live');
+      } else {
+        measureState.liveLabel.setLatLng(e.latlng);
+        const el = measureState.liveLabel.getElement();
+        if (el) el.innerHTML = html;
+      }
+    }
+
+    function finishMeasure() {
+      if (!measureState) return;
+      const s = measureState;
+      measureState = null;
+      measureGroup.removeLayer(s.rubber);
+      if (s.liveLabel) measureGroup.removeLayer(s.liveLabel);
+      if (s.rubberLabel) measureGroup.removeLayer(s.rubberLabel);
+      if (s.points.length < 2) {
+        s.vertexMarkers.forEach((m) => measureGroup.removeLayer(m));
+        measureGroup.removeLayer(s.line);
+        return;
+      }
+      if (s.points.length > 2) {
+        mtLabel(s.points[s.points.length - 1], `Total: ${fmtMeters(pathLength(s.points))}<br/>Area: ${fmtArea(ringArea(s.points))}`, 'total');
+      }
+    }
+    function cancelMeasure() {
+      if (!measureState) return;
+      const s = measureState;
+      measureState = null;
+      [s.line, s.rubber, s.liveLabel, s.rubberLabel, ...s.vertexMarkers, ...s.segLabels].forEach((l) => l && measureGroup.removeLayer(l));
+    }
+    function clearMeasurements() {
+      measureState = null;
+      measureGroup.clearLayers();
+    }
+    function onMeasureToolChange(toolName) {
+      map.getContainer().classList.toggle('measuring', toolName === 'measure');
+      document.dispatchEvent(new CustomEvent('gis-tool-change', { detail: toolName }));
+      if (toolName === 'measure') {
+        map.doubleClickZoom.disable();
+      } else {
+        finishMeasure();
+        map.doubleClickZoom.enable();
+      }
+    }
+
+    map.on('click', onMeasureClick);
+    map.on('mousemove', onMeasureMove);
+    map.on('dblclick', () => { if (currentTool === 'measure') finishMeasure(); });
+    map.on('contextmenu', () => { if (currentTool === 'measure') finishMeasure(); });
+    document.addEventListener('keydown', (e) => {
+      if (currentTool !== 'measure' || !measureState) return;
+      if (e.key === 'Enter') {
+        finishMeasure();
+      } else if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        cancelMeasure();
+      } else if (e.key === 'Backspace' && measureState.points.length > 1) {
+        e.preventDefault();
+        measureState.points.pop();
+        measureState.line.setLatLngs(measureState.points);
+        measureGroup.removeLayer(measureState.vertexMarkers.pop());
+        measureGroup.removeLayer(measureState.segLabels.pop());
+      }
+    }, true);
+    document.getElementById('btnClearMeasure').addEventListener('click', clearMeasurements);
+
     // ---------- Draw new features (mirrors survey-admin-react's GISMap draw
     // tool: click-to-accumulate points, explicit Complete/Cancel buttons —
     // no double-click-to-finish, no Escape-to-cancel, matching that app
@@ -1515,6 +1702,7 @@
         // placing/snapping the point — most noticeable in Smart Draw, where
         // the starting click has to land exactly on an existing edge.
         currentTool = null;
+        onMeasureToolChange(null);
         document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => btn.classList.remove('active'));
         if (mode === 'smart-split') {
           map.dragging.disable();
@@ -2096,5 +2284,7 @@
       exportVectorLayer(lastVector.id);
     });
   </script>
+  <script src="plotDetect.js"></script>
+  <script src="imageGeoref.js"></script>
 </body>
 </html>

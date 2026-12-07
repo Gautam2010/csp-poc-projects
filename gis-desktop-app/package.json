@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "start:dev": "set GIS_APP_ENV=development&& electron .",
-    "start:prod": "set GIS_APP_ENV=production&& electron ."
+    "start:prod": "set GIS_APP_ENV=production&& electron .",
+    "dev": "set GIS_APP_ENV=development&& electron ."
   },
   "author": "Harshit Prasad",
   "license": "ISC",

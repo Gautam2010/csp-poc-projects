@@ -352,6 +352,65 @@ def cmd_georeference_image(args: dict) -> dict:
         gdal.Unlink(vsi_warped)
 
 
+def cmd_export_georef_tiff(args: dict) -> dict:
+    """Write a georeferenced GeoTIFF (EPSG:4326) from an in-map georef
+    session: the image arrives as base64 PNG (RGBA) plus control points.
+
+    args: png_base64, gcps (list of {pixelX, pixelY, lat, lon}),
+    tps (bool: thin-plate spline for rubber-sheet; else 1st-order affine),
+    out_path.
+    """
+    gdal, _ogr, osr = require_gdal()
+    gcps = args["gcps"]
+    out_path = args["out_path"]
+    if len(gcps) < 3:
+        raise ValueError("At least 3 control points are required")
+
+    wgs84 = osr.SpatialReference()
+    wgs84.ImportFromEPSG(4326)
+    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    wgs84_wkt = wgs84.ExportToWkt()
+
+    vsi_png = f"/vsimem/{uuid.uuid4().hex}.png"
+    vsi_gcp = f"/vsimem/{uuid.uuid4().hex}.tif"
+    gdal.FileFromMemBuffer(vsi_png, base64.b64decode(args["png_base64"]))
+    try:
+        src_ds = gdal.Open(vsi_png)
+        if src_ds is None:
+            raise ValueError("Could not decode the image")
+        gdal_gcps = [
+            gdal.GCP(float(p["lon"]), float(p["lat"]), 0.0, float(p["pixelX"]), float(p["pixelY"]))
+            for p in gcps
+        ]
+        gcp_ds = gdal.Translate(vsi_gcp, src_ds, GCPs=gdal_gcps, outputSRS=wgs84_wkt)
+        src_ds = None
+        if gcp_ds is None:
+            raise ValueError("Failed to assign control points to the image")
+
+        warp_kwargs = {
+            "dstSRS": wgs84_wkt,
+            "resampleAlg": "bilinear",
+            "format": "GTiff",
+            "creationOptions": ["COMPRESS=LZW", "TILED=YES"],
+        }
+        if args.get("tps"):
+            warp_kwargs["tps"] = True
+        else:
+            warp_kwargs["polynomialOrder"] = 1
+        if os.path.exists(out_path):
+            gdal.GetDriverByName("GTiff").Delete(out_path)
+        out_ds = gdal.Warp(out_path, gcp_ds, options=gdal.WarpOptions(**warp_kwargs))
+        gcp_ds = None
+        if out_ds is None:
+            raise ValueError("GeoTIFF export failed (are the control points collinear?)")
+        width, height = out_ds.RasterXSize, out_ds.RasterYSize
+        out_ds = None
+        return {"out_path": out_path, "width": width, "height": height}
+    finally:
+        gdal.Unlink(vsi_png)
+        gdal.Unlink(vsi_gcp)
+
+
 def _geotransform_to_wgs84_bounds(gt, width, height, src_wkt, osr):
     src_sr = osr.SpatialReference()
     src_sr.ImportFromWkt(src_wkt)
@@ -392,6 +451,7 @@ COMMANDS = {
     "open_raster": cmd_open_raster,
     "open_image_preview": cmd_open_image_preview,
     "georeference_image": cmd_georeference_image,
+    "export_georef_tiff": cmd_export_georef_tiff,
 }
 
 

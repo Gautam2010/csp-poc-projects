@@ -609,3 +609,137 @@ html, body {
 .status-right {
   margin-left: auto;
 }
+
+/* Measure tool labels (temporary, AutoCAD-like dynamic input) */
+.measure-label {
+  background: transparent;
+  border: none;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.measure-label > div,
+.measure-label.seg,
+.measure-label.total {
+  font: 12px/1.3 Consolas, monospace;
+  color: #fff;
+}
+.measure-label.live {
+  margin: 14px 0 0 14px;
+  padding: 3px 6px;
+  background: rgba(20, 20, 20, 0.85);
+  border: 1px solid #facc15;
+  border-radius: 2px;
+}
+.measure-label.seg,
+.measure-label.total {
+  transform-origin: center;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+}
+.measure-label.total {
+  margin: -22px 0 0 8px;
+  color: #facc15;
+  font-weight: bold;
+}
+.measure-label.seg { width: 0; height: 0; overflow: visible; }
+.measure-label.seg > span {
+  position: absolute;
+  display: block;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
+  padding-bottom: 2px;
+}
+.measure-label.seg.rubber > span { color: #facc15; }
+
+/* ---------- In-map image georeferencer ---------- */
+.tool-btn.tool-btn-text {
+  width: auto;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.map-area { position: relative; }
+.georef-panel {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(40, 40, 40, 0.95);
+  border: 1px solid #22d3ee;
+  border-radius: 4px;
+  color: #eee;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  min-width: 300px;
+}
+.georef-panel[hidden] { display: none; }
+.georef-title { font-weight: 600; }
+.georef-title span { font-weight: normal; color: #aaa; }
+.georef-row { display: flex; align-items: center; gap: 6px; }
+.georef-row input[type=range] { flex: 1; }
+.georef-btn {
+  background: #4a4a4a;
+  color: #eee;
+  border: 1px solid #5a5a5a;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.georef-btn:hover { background: #5a5a5a; }
+.georef-btn:disabled { opacity: 0.4; cursor: default; }
+.georef-btn.active { background: #0e7490; border-color: #22d3ee; }
+.georef-btn.primary { background: #15803d; border-color: #22c55e; }
+.georef-info { color: #aaa; margin-left: auto; }
+.georef-info.warn { color: #fbbf24; }
+.georef-canvas { pointer-events: none; }
+
+.georef-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #22d3ee;
+  color: #000;
+  border: 1px solid #000;
+  font-size: 10px;
+  cursor: grab;
+}
+.georef-handle.rotate { border-radius: 50%; }
+.georef-handle.move { border-radius: 3px; }
+
+.georef-gcp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 2px solid #fff;
+  color: #fff;
+  font: bold 10px/1 sans-serif;
+  cursor: grab;
+  box-shadow: 0 0 0 1px #000;
+}
+.georef-gcp.dragging { background: #16a34a; }
+
+/* While measuring, georef GCPs/handles ignore the mouse so every click
+   goes to the measure tool. */
+.leaflet-container.measuring .georef-gcp,
+.leaflet-container.measuring .georef-handle {
+  pointer-events: none;
+  opacity: 0.6;
+}
+.georef-detect { flex-wrap: wrap; border-top: 1px solid #555; padding-top: 6px; }
+.georef-detect label { display: flex; align-items: center; gap: 3px; color: #bbb; }
+.georef-detect input[type=number] {
+  width: 52px;
+  background: #222;
+  color: #eee;
+  border: 1px solid #555;
+  border-radius: 2px;
+  padding: 1px 3px;
+  font-size: 11px;
+}
