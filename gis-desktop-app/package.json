@@ -7,17 +7,59 @@
     "start": "electron .",
     "start:dev": "set GIS_APP_ENV=development&& electron .",
     "start:prod": "set GIS_APP_ENV=production&& electron .",
-    "dev": "set GIS_APP_ENV=development&& electron ."
+    "dev": "set GIS_APP_ENV=development&& electron .",
+    "dist": "electron-builder --win portable nsis"
   },
   "author": "Harshit Prasad",
   "license": "ISC",
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "bootstrap-icons": "^1.13.2",
     "georaster": "^1.6.0",
     "georaster-layer-for-leaflet": "^4.1.2",
     "leaflet": "^1.9.4"
+  },
+  "build": {
+    "appId": "com.csp.gisdesktop",
+    "productName": "GIS Desktop",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "node_modules/leaflet/dist/**/*",
+      "node_modules/bootstrap-icons/font/**/*",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "gis-io-layer",
+        "to": "gis-io-layer",
+        "filter": [
+          "**/*",
+          "!tests/**",
+          "!tools/**",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.exe"
+    }
   }
 }

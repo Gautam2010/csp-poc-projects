@@ -32,7 +32,11 @@ const PYTHON_CANDIDATES = [
   'python',
 ].filter(Boolean);
 
-const BRIDGE_SCRIPT = path.join(__dirname, '..', 'gis-io-layer', 'gis_io_bridge.py');
+// In a packaged build gis-io-layer is shipped unpacked under resources/
+// (see "extraResources" in package.json) — Python can't read inside app.asar.
+const BRIDGE_SCRIPT = __dirname.includes('app.asar')
+  ? path.join(process.resourcesPath, 'gis-io-layer', 'gis_io_bridge.py')
+  : path.join(__dirname, '..', 'gis-io-layer', 'gis_io_bridge.py');
 
 function resolvePython() {
   for (const candidate of PYTHON_CANDIDATES) {
