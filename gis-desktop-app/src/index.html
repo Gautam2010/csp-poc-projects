@@ -9,10 +9,19 @@
 </head>
 <body>
 
+  <!-- Earth background canvas (login screen only) -->
+  <canvas id="earthCanvas" class="earth-canvas"></canvas>
+
+  <!-- Top branding strip -->
+  <div class="earth-branding" id="earthBranding">
+    <span class="earth-branding-text">Capital Solution Point Pvt. Ltd.</span>
+    <span class="earth-branding-ver" id="earthBrandingVer">v0.1.0</span>
+  </div>
+
   <!-- Login screen: city picker + credentials, shown until authenticated -->
   <div class="login-screen" id="loginScreen">
     <div class="login-card">
-      <div class="login-brand"><i class="bi bi-geo-alt-fill"></i> GeoLens Desktop GIS</div>
+      <div class="login-brand"><img src="logo/logo.png" class="login-logo" alt="GeoLens" /> GeoLens Desktop GIS</div>
 
       <label class="login-label" for="loginCity">City</label>
       <select class="login-input" id="loginCity">
@@ -35,46 +44,66 @@
 
   <!-- Menu bar -->
   <div class="menubar">
+    <div class="titlebar-icon"><img src="logo/logo.png" class="titlebar-logo" alt="GeoLens" /></div>
     <div class="menu-item">Project</div>
     <div class="menu-item">Edit</div>
     <div class="menu-item">View</div>
     <div class="menu-item">Layer</div>
-    <div class="menu-item">Settings</div>
+    <div class="menu-item menu-item-has-dropdown" id="menuSettings" onclick="toggleMenuDropdown('menuSettings')">Settings
+      <div class="menu-dropdown" id="menuSettingsDropdown" hidden>
+        <div class="menu-dropdown-item" onclick="openSettingsModal();event.stopPropagation()">
+          <span class="menu-item-label">Auto Merge Distance</span>
+          <span class="menu-item-shortcut">Ctrl+,</span>
+        </div>
+      </div>
+    </div>
+    <div class="menu-item menu-item-has-dropdown" id="menuImport" onclick="toggleMenuDropdown('menuImport')">Import
+      <div class="menu-dropdown" id="menuImportDropdown" hidden>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportGeoPdf').click();event.stopPropagation()">
+          <span class="menu-item-label">GeoPDF Import</span>
+          <span class="menu-item-shortcut">Ctrl+Shift+P</span>
+        </div>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnGeorefImage').click();event.stopPropagation()">
+          <span class="menu-item-label">Georeference Image</span>
+          <span class="menu-item-shortcut">Ctrl+Shift+G</span>
+        </div>
+      </div>
+    </div>
     <div class="menu-item">Plugins</div>
     <div class="menu-item">Vector</div>
     <div class="menu-item">Raster</div>
     <div class="menu-item">Database</div>
     <div class="menu-item">Web</div>
     <div class="menu-item">Help</div>
+    <div class="titlebar-title">GIS Desktop</div>
   </div>
 
   <!-- Toolbars -->
   <div class="toolbar">
-    <button class="tool-btn" id="btnImportVector" title="Import Vector Layer (GeoJSON)"><i class="bi bi-bounding-box"></i></button>
-    <button class="tool-btn" id="btnImportRaster" title="Import Raster Layer (GeoTIFF/Image)"><i class="bi bi-image"></i></button>
-    <button class="tool-btn" id="btnExportVector" title="Export Vector Layer"><i class="bi bi-file-earmark-arrow-down"></i></button>
-    <button class="tool-btn" id="btnExportRaster" title="Export Map as Raster (PNG)"><i class="bi bi-file-image"></i></button>
-    <button class="tool-btn tool-btn-text" id="btnGeorefImage" title="Georeference Image: place an image over the current map, move/rotate/resize it, then pin it with draggable GCPs (rubber sheet)"><i class="bi bi-pin-map"></i><span>Georeference Image</span></button>
-    <button class="tool-btn" id="btnGeoreference" title="Georeferencer: import and georeference an image"><i class="bi bi-geo"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="btnLoadFeatures" title="Load Survey Features (current map view)"><i class="bi bi-pin-map-fill"></i></button>
-    <div class="toolbar-sep"></div>
+    <button id="btnImportGeoPdf" hidden></button>
+    <button id="btnGeorefImage" hidden></button>
+    <button id="btnGeoreference" hidden></button>
     <button class="tool-btn active" id="toolPan" data-tool="pan" title="Pan"><i class="bi bi-hand-index"></i></button>
-    <button class="tool-btn" id="toolSelectSingle" data-tool="select-single" title="Select Feature (click one at a time on the active layer)"><i class="bi bi-cursor"></i></button>
-    <button class="tool-btn" id="toolSelectBox" data-tool="select-box" title="Select Features by Rectangle (active layer)"><i class="bi bi-bounding-box-circles"></i></button>
-    <button class="tool-btn" id="toolPin" data-tool="pin" title="Pin: click the map to read off a point's coordinates (doesn't create a feature)"><i class="bi bi-crosshair"></i></button>
+    <div class="toolbar-sep"></div>
     <button class="tool-btn" id="toolMeasure" data-tool="measure" title="Measure distance (m): click points, double-click / right-click / Enter to finish, Backspace to undo, Esc to cancel"><i class="bi bi-rulers"></i></button>
-    <button class="tool-btn" id="btnClearMeasure" title="Clear all measurements"><i class="bi bi-eraser"></i></button>
+    <button class="tool-btn" id="btnClearMeasure" title="Clear all measurements" disabled><i class="bi bi-eraser"></i></button>
+    <button class="tool-btn" id="btnMeasureToPolygon" title="Convert measure lines to polygon — snaps connected endpoints and saves as a GIS feature" disabled><i class="bi bi-pentagon-fill"></i></button>
+    <div class="toolbar-sep"></div>
     <button class="tool-btn" id="btnClearSelection" title="Clear Selection (Esc)"><i class="bi bi-x-square"></i></button>
     <button class="tool-btn" id="btnDeleteSelected" title="Delete Selected Features"><i class="bi bi-trash"></i></button>
+    <div class="toolbar-sep"></div>
+    <button class="tool-btn" id="btnUndo" title="Undo (Ctrl+Z)" disabled><i class="bi bi-arrow-counterclockwise"></i></button>
+    <button class="tool-btn" id="btnRedo" title="Redo (Ctrl+Y)" disabled><i class="bi bi-arrow-clockwise"></i></button>
     <div class="toolbar-sep"></div>
     <button class="tool-btn" id="toolDrawPoint" data-draw="point" title="Draw Point"><i class="bi bi-geo-alt"></i></button>
     <button class="tool-btn" id="toolDrawLine" data-draw="line" title="Draw Line"><i class="bi bi-slash-lg"></i></button>
     <button class="tool-btn" id="toolDrawPolygon" data-draw="polygon" title="Draw Polygon"><i class="bi bi-pentagon"></i></button>
     <button class="tool-btn" id="toolDrawRectangle" data-draw="rectangle" title="Draw Rectangle (click two opposite corners)"><i class="bi bi-square"></i></button>
+    <button class="tool-btn" id="toolSplitter" data-draw="splitter" title="Split Polygon: draw a 2-point line across a polygon to cut it in two"><i class="bi bi-layout-split"></i></button>
     <button class="tool-btn" id="toolSmartSplit" data-draw="smart-split" title="Smart Draw: start on an existing polygon's edge, draw only the new sides, close back onto that polygon to add the new plot"><i class="bi bi-scissors"></i></button>
     <button class="tool-btn" id="btnDrawComplete" title="Complete Drawing" hidden><i class="bi bi-check-lg"></i></button>
     <button class="tool-btn" id="btnDrawCancel" title="Cancel Drawing" hidden><i class="bi bi-x-lg"></i></button>
+    <button class="tool-btn tool-btn-load" id="btnLoadFeatures" title="Load Survey Features (current map view) — Ctrl+L"><i class="bi bi-pin-map-fill"></i><span>Load Data</span><span class="tool-btn-shortcut">Ctrl+L</span></button>
   </div>
 
   <!-- Main body: left panels | map canvas | right panel -->
@@ -108,6 +137,7 @@
         </div>
       </div>
 
+      <div class="sash sash-h" data-target="prev" data-key="left-browser"></div>
       <div class="panel panel-grow">
         <div class="panel-header">
           Layers
@@ -119,10 +149,14 @@
       </div>
     </div>
 
+    <div class="sash sash-v" data-target="prev" data-key="dock-left"></div>
+
     <!-- Center: map canvas -->
     <div class="map-area">
       <div class="map-canvas" id="mapCanvas"></div>
     </div>
+
+    <div class="sash sash-v" data-target="next" data-key="dock-right"></div>
 
     <!-- Right dock: Properties / Layer styling / Feature details -->
     <div class="dock dock-right">
@@ -135,6 +169,19 @@
           <span class="panel-actions"><i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i></span>
         </div>
         <div class="panel-content" id="featureDetailsContent"></div>
+      </div>
+
+      <!-- Load Features Inside Area modal (mirrors water-zone dialog) -->
+      <div id="loadInsideModal" class="modal-backdrop" hidden>
+        <div class="modal-box">
+          <div class="modal-title">Load Features Inside Area</div>
+          <div class="modal-desc" id="loadInsideDesc">Select question type(s) to load for features inside this area.</div>
+          <div class="modal-checklist" id="loadInsideChecklist"></div>
+          <div class="modal-footer">
+            <button class="btn-secondary" id="loadInsideCancel">Cancel</button>
+            <button class="btn-primary" id="loadInsideConfirm"><i class="bi bi-download"></i> Load</button>
+          </div>
+        </div>
       </div>
 
       <div class="panel panel-grow" id="layerStylingPanel">
@@ -159,6 +206,7 @@
         </div>
       </div>
 
+      <div class="sash sash-h" data-target="next" data-key="right-properties"></div>
       <div class="panel">
         <div class="panel-header">Properties</div>
         <div class="panel-content">
@@ -208,6 +256,197 @@
   </div>
 
   </div><!-- #appShell -->
+
+  <script>
+    function toggleMenuDropdown(id) {
+      const item = document.getElementById(id);
+      const dropdown = item.querySelector('.menu-dropdown');
+      const isOpen = !dropdown.hidden;
+      // Close all dropdowns
+      document.querySelectorAll('.menu-dropdown').forEach(d => d.hidden = true);
+      document.querySelectorAll('.menu-item-has-dropdown').forEach(m => m.classList.remove('open'));
+      if (!isOpen) { dropdown.hidden = false; item.classList.add('open'); }
+    }
+    function openSettingsModal() {
+      document.querySelectorAll('.menu-dropdown').forEach(d => d.hidden = true);
+      document.querySelectorAll('.menu-item-has-dropdown').forEach(m => m.classList.remove('open'));
+      var m = document.getElementById('settingsModal');
+      document.getElementById('settingsAutoMergeDist').value = parseFloat(localStorage.getItem('gis_autoMergeDist_in') || '12');
+      m.hidden = false;
+    }
+    // ---- Global loader ----
+    let _loaderCount = 0;
+    let _progressPct = 0;
+    let _progressTimer = null;
+
+    function _setProgress(pct) {
+      _progressPct = pct;
+      const inner = document.querySelector('#globalProgressBar .global-progress-bar-inner');
+      if (inner) inner.style.width = pct + '%';
+    }
+
+    function _tickProgress() {
+      // Crawl toward 90% asymptotically — slows as it gets closer
+      const remaining = 90 - _progressPct;
+      const step = Math.max(0.5, remaining * 0.07);
+      _setProgress(Math.min(90, _progressPct + step));
+    }
+
+    window.showLoader = function showLoader(msg) {
+      _loaderCount++;
+      const bar = document.getElementById('globalProgressBar');
+      const toast = document.getElementById('globalToast');
+      const toastMsg = document.getElementById('globalToastMsg');
+      if (bar) {
+        bar.hidden = false;
+        bar.classList.remove('done');
+        _setProgress(0);
+        // Brief delay so the browser paints 0% before we start moving
+        setTimeout(() => { _setProgress(8); }, 30);
+        clearInterval(_progressTimer);
+        _progressTimer = setInterval(_tickProgress, 200);
+      }
+      if (toast) { toast.hidden = false; if (toastMsg) toastMsg.textContent = msg || 'Processing…'; }
+    };
+
+    window.hideLoader = function hideLoader() {
+      _loaderCount = Math.max(0, _loaderCount - 1);
+      if (_loaderCount > 0) return;
+      clearInterval(_progressTimer);
+      _progressTimer = null;
+      const bar = document.getElementById('globalProgressBar');
+      const toast = document.getElementById('globalToast');
+      // Complete to 100%, then fade out
+      _setProgress(100);
+      if (bar) {
+        setTimeout(() => {
+          bar.classList.add('done');
+          setTimeout(() => { bar.hidden = true; bar.classList.remove('done'); _setProgress(0); }, 350);
+        }, 200);
+      }
+      if (toast) toast.hidden = true;
+    };
+
+    // ---- Custom alert / confirm dialogs ----
+    function _openDialog({ title, message, icon, iconClass, buttons }) {
+      return new Promise((resolve) => {
+        const overlay = document.getElementById('customDialogOverlay');
+        const dialog = document.getElementById('customDialog');
+        const titleEl = document.getElementById('customDialogTitle');
+        const iconEl = document.getElementById('customDialogIcon');
+        const bodyEl = document.getElementById('customDialogBody');
+        const footerEl = document.getElementById('customDialogFooter');
+
+        titleEl.textContent = title;
+        iconEl.className = 'custom-dialog-icon bi ' + (icon || 'bi-info-circle');
+        iconEl.style.color = iconClass || '#3b82f6';
+        bodyEl.textContent = message;
+        footerEl.innerHTML = '';
+
+        buttons.forEach(({ label, value, primary }) => {
+          const btn = document.createElement('button');
+          btn.className = 'custom-dialog-btn' + (primary ? ' primary' : '');
+          btn.textContent = label;
+          btn.addEventListener('click', () => {
+            overlay.hidden = true;
+            resolve(value);
+          });
+          footerEl.appendChild(btn);
+        });
+
+        overlay.hidden = false;
+        // Focus the primary button
+        const primaryBtn = footerEl.querySelector('.primary') || footerEl.querySelector('button');
+        if (primaryBtn) primaryBtn.focus();
+      });
+    }
+
+    window.alert = function(msg) {
+      _openDialog({
+        title: 'Notice',
+        message: String(msg),
+        icon: 'bi-info-circle',
+        iconClass: '#3b82f6',
+        buttons: [{ label: 'OK', value: true, primary: true }],
+      });
+    };
+
+    window.showConfirm = function(msg, { title = 'Confirm', danger = false } = {}) {
+      return _openDialog({
+        title,
+        message: String(msg),
+        icon: danger ? 'bi-exclamation-triangle' : 'bi-question-circle',
+        iconClass: danger ? '#f87171' : '#facc15',
+        buttons: [
+          { label: 'Cancel', value: false, primary: false },
+          { label: danger ? 'Delete' : 'OK', value: true, primary: true },
+        ],
+      });
+    };
+
+    // Keyboard: Enter = primary btn, Escape = cancel
+    document.getElementById('customDialogOverlay').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const cancel = document.querySelector('#customDialogFooter .custom-dialog-btn:not(.primary)');
+        if (cancel) cancel.click(); else document.querySelector('#customDialogFooter .custom-dialog-btn').click();
+      }
+      if (e.key === 'Enter') {
+        const primary = document.querySelector('#customDialogFooter .custom-dialog-btn.primary');
+        if (primary) primary.click();
+      }
+    });
+
+    // Close dropdowns when clicking outside
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('.menu-item-has-dropdown')) {
+        document.querySelectorAll('.menu-dropdown').forEach(d => d.hidden = true);
+        document.querySelectorAll('.menu-item-has-dropdown').forEach(m => m.classList.remove('open'));
+      }
+    });
+  </script>
+
+  <!-- Custom alert / confirm dialogs -->
+  <div id="customDialogOverlay" class="custom-dialog-overlay" hidden>
+    <div class="custom-dialog" id="customDialog" role="dialog" aria-modal="true">
+      <div class="custom-dialog-header">
+        <i class="custom-dialog-icon bi" id="customDialogIcon"></i>
+        <span id="customDialogTitle">Alert</span>
+      </div>
+      <div class="custom-dialog-body" id="customDialogBody"></div>
+      <div class="custom-dialog-footer" id="customDialogFooter"></div>
+    </div>
+  </div>
+
+  <!-- Global loader: top progress bar + bottom-right toast -->
+  <div id="globalProgressBar" class="global-progress-bar" hidden>
+    <div class="global-progress-bar-inner"></div>
+  </div>
+  <div id="globalToast" class="global-toast" hidden>
+    <span class="global-toast-spinner"></span>
+    <span id="globalToastMsg">Loading…</span>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="settings-modal-overlay" hidden onclick="if(event.target===this)this.hidden=true">
+    <div class="settings-modal">
+      <div class="settings-modal-header">
+        <span><i class="bi bi-gear-fill"></i> Settings</span>
+        <button class="settings-modal-close" id="settingsModalClose" onclick="document.getElementById('settingsModal').hidden=true"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="settings-modal-body">
+        <div class="settings-section-title">Editing</div>
+        <div class="settings-row">
+          <i class="bi bi-magnet"></i>
+          <label for="settingsAutoMergeDist">Auto-merge distance</label>
+          <input type="number" id="settingsAutoMergeDist" min="0" max="500" step="0.5"
+            title="Snap dragged node to nearest node within this distance (inches). Set 0 to disable."
+            onchange="localStorage.setItem('gis_autoMergeDist_in',this.value)">
+          <span class="settings-unit">in</span>
+        </div>
+        <div class="settings-hint">When dragging a node, it will snap to the nearest node within this distance. Set 0 to disable. (Sliver Polygon / joint fix)</div>
+      </div>
+    </div>
+  </div>
 
   <script src="../node_modules/leaflet/dist/leaflet.js"></script>
   <script>
@@ -629,6 +868,8 @@
     // GISTag.location.coordinates is a (possibly nested, for polygons) list
     // of Node *IDs* — not lon/lat — that must be resolved against the
     // separate `nodes` array the same response includes.
+    // Returns [lat, lon] pairs for Leaflet, and also attaches _nodes:[{id,lat,lon}]
+    // on the tag for the node-editing overlay.
     function resolveTagLatLngs(tag, nodeMap) {
       const raw = tag.location && tag.location.coordinates;
       if (!raw) return [];
@@ -637,10 +878,509 @@
         if (Array.isArray(value)) value.forEach(collect);
         else ids.push(String(value));
       })(raw);
-      return ids
-        .map((id) => nodeMap.get(id))
-        .filter(Boolean)
-        .map(([lon, lat]) => [lat, lon]); // GeoJSON is [lon, lat]; Leaflet wants [lat, lon]
+      const resolved = ids
+        .map((id) => { const c = nodeMap.get(id); return c ? { id, lon: c[0], lat: c[1] } : null; })
+        .filter(Boolean);
+      tag._nodes = resolved; // [{id, lon, lat}] — used by node edit overlay
+      return resolved.map(({ lat, lon }) => [lat, lon]);
+    }
+
+    // ---- Node edit overlay (draggable markers per selected feature) ----
+    // updatedNodes: Map<nodeId, {lat,lon}> — dirty positions not yet saved.
+    const updatedNodes = new Map();
+    let nodeMarkerGroup = null; // L.layerGroup holding the current set of node markers
+
+    // ---- Undo / Redo history ----
+    let _editHistory = [];   // [{undo: async fn, redo: async fn, label: string}]
+    let _historyIdx = -1;    // index of the last applied entry
+
+    function _pushHistory(label, undoFn, redoFn) {
+      _editHistory = _editHistory.slice(0, _historyIdx + 1); // discard any future
+      _editHistory.push({ label, undo: undoFn, redo: redoFn });
+      _historyIdx = _editHistory.length - 1;
+      _updateUndoRedoUI();
+    }
+
+    async function undoEdit() {
+      if (_historyIdx < 0) return;
+      try { await _editHistory[_historyIdx].undo(); } catch (e) { console.error('undo failed', e); }
+      _historyIdx--;
+      _updateUndoRedoUI();
+    }
+
+    async function redoEdit() {
+      if (_historyIdx >= _editHistory.length - 1) return;
+      _historyIdx++;
+      try { await _editHistory[_historyIdx].redo(); } catch (e) { console.error('redo failed', e); }
+      _updateUndoRedoUI();
+    }
+
+    function _updateUndoRedoUI() {
+      const btnUndo = document.getElementById('btnUndo');
+      const btnRedo = document.getElementById('btnRedo');
+      if (btnUndo) btnUndo.disabled = _historyIdx < 0;
+      if (btnRedo) btnRedo.disabled = _historyIdx >= _editHistory.length - 1;
+    }
+
+    function clearEditHistory() {
+      _editHistory = [];
+      _historyIdx = -1;
+      _updateUndoRedoUI();
+    }
+
+    function clearNodeMarkers() {
+      if (nodeMarkerGroup) nodeMarkerGroup.clearLayers();
+      clearMidpointMarkers();
+    }
+
+    // Forward declaration — the real function is defined below after midpointMarkerGroup
+    function clearMidpointMarkers() {
+      if (typeof midpointMarkerGroup !== 'undefined' && midpointMarkerGroup) midpointMarkerGroup.clearLayers();
+    }
+
+    function showNodeMarkers(tag) {
+      clearNodeMarkers();
+      const nodes = tag._nodes;
+      if (!nodes || nodes.length === 0) return;
+      if (!nodeMarkerGroup) {
+        nodeMarkerGroup = L.layerGroup().addTo(map);
+      }
+      nodes.forEach(({ id, lat, lon }) => {
+        // Use the pending position if the node was already moved this session
+        const pos = updatedNodes.has(id) ? updatedNodes.get(id) : { lat, lon };
+        const marker = L.circleMarker([pos.lat, pos.lon], {
+          radius: 5,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#3b82f6',
+          fillOpacity: 1,
+          draggable: true,
+          bubblingMouseEvents: false,
+        });
+        // Make it draggable via Leaflet's built-in drag (requires a workaround
+        // since circleMarker doesn't support drag natively — use a DivIcon marker instead)
+        marker._nodeId = id;
+        marker._tag = tag;
+        marker.on('click', (e) => L.DomEvent.stopPropagation(e));
+        nodeMarkerGroup.addLayer(marker);
+      });
+
+      // Draggable node markers — SVG circle matches measure-tool aesthetic
+      nodeMarkerGroup.clearLayers();
+      nodes.forEach(({ id, lat, lon }) => {
+        const pos = updatedNodes.has(id) ? updatedNodes.get(id) : { lat, lon };
+        const icon = L.divIcon({
+          className: 'node-handle',
+          // SVG circle: white fill, blue stroke — same crisp look as measure vertices
+          html: `<svg width="12" height="12" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="6" cy="6" r="4.5" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+          </svg>`,
+          iconSize: [12, 12],
+          iconAnchor: [6, 6],
+        });
+        const marker = L.marker([pos.lat, pos.lon], { icon, draggable: true, zIndexOffset: 2000 });
+        marker._nodeId = id;
+        marker._tag = tag;
+        marker.on('click', (e) => L.DomEvent.stopPropagation(e));
+        marker.on('dragstart', function () {
+          this.getElement().querySelector('circle').setAttribute('fill', '#2563eb');
+          clearMidpointMarkers(); // hide midpoints while dragging
+          // Snapshot position before drag for undo
+          const cur = updatedNodes.has(this._nodeId)
+            ? updatedNodes.get(this._nodeId)
+            : { lat: this._tag._nodes.find(n => n.id === this._nodeId)?.lat, lon: this._tag._nodes.find(n => n.id === this._nodeId)?.lon };
+          this._preDragPos = { lat: cur.lat, lon: cur.lon };
+        });
+        marker.on('drag', function () {
+          const { lat: dLat, lng: dLon } = this.getLatLng();
+          updatedNodes.set(this._nodeId, { lat: dLat, lon: dLon });
+          redrawFeatureWithNodes(this._tag);
+        });
+        marker.on('dragend', async function () {
+          const el = this.getElement();
+          if (el) el.querySelector('circle').setAttribute('fill', '#ffffff');
+
+          // Auto-merge: snap to the nearest visible node if within the threshold
+          const thresholdIn = parseFloat(localStorage.getItem('gis_autoMergeDist_in') ?? '12');
+          const thresholdM = thresholdIn * 0.0254; // inches → meters
+          if (thresholdIn > 0) {
+            const { lat: myLat, lng: myLng } = this.getLatLng();
+            let bestDist = Infinity, bestPos = null, bestNodeId = null;
+            const selfId = this._nodeId;
+            const scanLayer = (l) => {
+              if (l._tag && l._tag._nodes) {
+                l._tag._nodes.forEach((nd) => {
+                  if (nd.id === selfId) return; // skip self
+                  const pos = updatedNodes.has(nd.id) ? updatedNodes.get(nd.id) : { lat: nd.lat, lon: nd.lon };
+                  const dist = map.distance([myLat, myLng], [pos.lat, pos.lon]);
+                  if (dist < bestDist) { bestDist = dist; bestPos = pos; bestNodeId = nd.id; }
+                });
+              } else if (typeof l.eachLayer === 'function') {
+                l.eachLayer(scanLayer);
+              }
+            };
+            addedLayers.forEach((entry) => {
+              if (entry.layer && typeof entry.layer.eachLayer === 'function') {
+                entry.layer.eachLayer(scanLayer);
+              } else if (entry.layer && entry.layer._tag && entry.layer._tag._nodes) {
+                scanLayer(entry.layer);
+              }
+            });
+            if (bestPos && bestNodeId && bestDist <= thresholdM) {
+              // Snap position
+              this.setLatLng([bestPos.lat, bestPos.lon]);
+              // Replace this node's ID with the target node's ID in the tag (true shared node)
+              const tag = this._tag;
+              const newIds = tag._nodes.map((n) => (n.id === selfId ? bestNodeId : n.id));
+              try {
+                const res = await authFetch('/survey/updateGISTagCoordinates', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ gisTagId: tag._id, coordinates: newIds }),
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                // Delete the now-orphaned dragged node from the backend.
+                // Try several endpoint patterns until one succeeds (backend varies).
+                const tryDelete = async (nodeId) => {
+                  const attempts = [
+                    () => authFetch(`/survey/deleteNode/${nodeId}`, { method: 'DELETE' }),
+                    () => authFetch(`/survey/node/${nodeId}`, { method: 'DELETE' }),
+                    () => authFetch('/survey/deleteNode', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ nodeId }) }),
+                    () => authFetch('/survey/deleteNodes', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ nodeIds: [nodeId] }) }),
+                  ];
+                  for (const attempt of attempts) {
+                    try {
+                      const r = await attempt();
+                      if (r.ok) return; // success
+                    } catch (_) {}
+                  }
+                };
+                await tryDelete(selfId);
+                // Update in-memory: replace dragged node with target node
+                updatedNodes.delete(selfId);
+                tag._nodes = tag._nodes.map((n) =>
+                  n.id === selfId ? { id: bestNodeId, lat: bestPos.lat, lon: bestPos.lon } : n
+                );
+                // Reload all features so both polygons reflect the shared node cleanly
+                await loadSurveyFeatures();
+                // Re-select the tag by finding it fresh
+                const freshTag = (() => {
+                  let found = null;
+                  addedLayers.forEach((entry) => {
+                    if (entry.layer && typeof entry.layer.eachLayer === 'function') {
+                      entry.layer.eachLayer((l) => { if (l._tag && l._tag._id === tag._id) found = l._tag; });
+                    }
+                  });
+                  return found;
+                })();
+                if (freshTag) { showNodeMarkers(freshTag); }
+              } catch (err) {
+                console.error('Auto-merge failed:', err);
+              }
+            }
+          }
+
+          // Push drag move to undo/redo history (only if position changed and no auto-merge happened)
+          const finalLatLng = this.getLatLng();
+          const preDrag = this._preDragPos;
+          if (preDrag && (Math.abs(finalLatLng.lat - preDrag.lat) > 1e-10 || Math.abs(finalLatLng.lng - preDrag.lon) > 1e-10)) {
+            const movedNodeId = this._nodeId;
+            const movedTag = this._tag;
+            const oldPos = { lat: preDrag.lat, lon: preDrag.lon };
+            const newPos = { lat: finalLatLng.lat, lon: finalLatLng.lng };
+            _pushHistory(`Move node`,
+              () => { // undo
+                updatedNodes.set(movedNodeId, oldPos);
+                redrawFeatureWithNodes(movedTag);
+                showNodeMarkers(movedTag);
+                updateNodeSaveBadge();
+              },
+              () => { // redo
+                updatedNodes.set(movedNodeId, newPos);
+                redrawFeatureWithNodes(movedTag);
+                showNodeMarkers(movedTag);
+                updateNodeSaveBadge();
+              }
+            );
+          }
+
+          updateNodeSaveBadge();
+          showMidpointMarkers(this._tag);
+        });
+        marker.on('contextmenu', function (e) {
+          L.DomEvent.stopPropagation(e);
+          showNodeContextMenu(e.originalEvent, e.target._nodeId, e.target._tag);
+        });
+        nodeMarkerGroup.addLayer(marker);
+      });
+      // Show midpoint handles after node handles are built
+      showMidpointMarkers(tag);
+    }
+
+    // ---- Midpoint "+" handles between consecutive nodes ----
+    let midpointMarkerGroup = null;
+
+    function showMidpointMarkers(tag) {
+      clearMidpointMarkers();
+      const nodes = tag._nodes;
+      if (!nodes || nodes.length < 2) return;
+      if (!midpointMarkerGroup) midpointMarkerGroup = L.layerGroup().addTo(map);
+      midpointMarkerGroup.clearLayers();
+
+      const geomType = tag.location && tag.location.type;
+      const isClosed = geomType === 'Polygon';
+      const pairCount = isClosed ? nodes.length : nodes.length - 1;
+
+      for (let i = 0; i < pairCount; i++) {
+        const a = nodes[i];
+        const b = nodes[(i + 1) % nodes.length];
+        const posA = updatedNodes.has(a.id) ? updatedNodes.get(a.id) : { lat: a.lat, lon: a.lon };
+        const posB = updatedNodes.has(b.id) ? updatedNodes.get(b.id) : { lat: b.lat, lon: b.lon };
+
+        const aLatLng = L.latLng(posA.lat, posA.lon);
+        const bLatLng = L.latLng(posB.lat, posB.lon);
+
+        // Only show midpoint handle when the two nodes are ≥ 30 px apart on screen
+        const pA = map.latLngToContainerPoint(aLatLng);
+        const pB = map.latLngToContainerPoint(bLatLng);
+        if (Math.hypot(pB.x - pA.x, pB.y - pA.y) < 30) continue;
+
+        const midLat = (posA.lat + posB.lat) / 2;
+        const midLon = (posA.lon + posB.lon) / 2;
+
+        const icon = L.divIcon({
+          className: 'midpoint-handle',
+          html: `<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="8" cy="8" r="5" fill="rgba(255,255,255,0.75)" stroke="rgba(0,0,0,0.28)" stroke-width="1"/>
+            <circle cx="8" cy="8" r="2.5" fill="rgba(255,255,255,0.45)" stroke="rgba(0,0,0,0.38)" stroke-width="0.75"/>
+            <text x="8" y="12" text-anchor="middle" font-size="10" fill="#374151" font-weight="bold" class="mp-plus">+</text>
+          </svg>`,
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        });
+
+        const marker = L.marker([midLat, midLon], { icon, interactive: true, zIndexOffset: 1500 });
+        marker._afterNodeId = a.id;
+        marker._tag = tag;
+        marker._midLat = midLat;
+        marker._midLon = midLon;
+
+        marker.on('click', function (e) {
+          L.DomEvent.stopPropagation(e);
+          addNodeAtMidpoint(this._tag, this._afterNodeId, this._midLon, this._midLat);
+        });
+        midpointMarkerGroup.addLayer(marker);
+      }
+    }
+
+    async function addNodeAtMidpoint(tag, afterNodeId, lon, lat) {
+      try {
+        // 1. Create the new node
+        const r1 = await authFetch('/survey/createNode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coordinates: [lon, lat] }),
+        });
+        if (!r1.ok) throw new Error(`createNode HTTP ${r1.status}`);
+        const newNode = await r1.json();
+
+        // 2. Insert it after the specified node
+        const r2 = await authFetch('/survey/insertNodeIntoGISTag', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gisTagId: tag._id, newNodeId: newNode.id, afterNodeId }),
+        });
+        if (!r2.ok) throw new Error(`insertNode HTTP ${r2.status}`);
+
+        // 3. Splice the new node into tag._nodes after afterNodeId
+        const newEntry = { id: newNode.id, lon: newNode.coordinates[0], lat: newNode.coordinates[1] };
+        const idx = tag._nodes.findIndex((n) => n.id === afterNodeId);
+        tag._nodes.splice(idx >= 0 ? idx + 1 : tag._nodes.length, 0, newEntry);
+
+        // 4. Redraw and refresh handles
+        redrawFeatureWithNodes(tag);
+        showNodeMarkers(tag); // also calls showMidpointMarkers
+        updateNodeSaveBadge();
+
+        // Push to undo history: undo = remove it, redo = re-insert it
+        _pushHistory('Add node',
+          async () => { // undo: remove new node from tag
+            const idsWithout = tag._nodes.filter(n => n.id !== newNode.id).map(n => n.id);
+            const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: idsWithout }) });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            tag._nodes = tag._nodes.filter(n => n.id !== newNode.id);
+            redrawFeatureWithNodes(tag); showNodeMarkers(tag); updateNodeSaveBadge();
+          },
+          async () => { // redo: re-insert
+            const r2 = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, newNodeId: newNode.id, afterNodeId }) });
+            if (!r2.ok) throw new Error(`HTTP ${r2.status}`);
+            const reIdx = tag._nodes.findIndex(n => n.id === afterNodeId);
+            tag._nodes.splice(reIdx >= 0 ? reIdx + 1 : tag._nodes.length, 0, newEntry);
+            redrawFeatureWithNodes(tag); showNodeMarkers(tag); updateNodeSaveBadge();
+          }
+        );
+      } catch (err) {
+        console.error('addNodeAtMidpoint failed', err);
+        alert('Failed to add node: ' + err.message);
+      }
+    }
+
+    // Refresh midpoint handle visibility on zoom (screen distances change)
+    map.on('zoom', () => {
+      if (midpointMarkerGroup && midpointMarkerGroup.getLayers().length > 0) {
+        // Re-derive tag from the first marker's _tag reference
+        const first = midpointMarkerGroup.getLayers()[0];
+        if (first && first._tag) showMidpointMarkers(first._tag);
+      }
+    });
+
+    // ---- Node context menu (right-click on node dot) ----
+    let _nodeCtxMenu = null;
+
+    function showNodeContextMenu(mouseEvent, nodeId, tag) {
+      removeNodeContextMenu();
+      const menu = document.createElement('div');
+      menu.className = 'node-ctx-menu';
+      menu.style.left = mouseEvent.clientX + 'px';
+      menu.style.top  = mouseEvent.clientY + 'px';
+      menu.innerHTML = `<div class="node-ctx-item node-ctx-delete" data-node="${nodeId}"><i class="bi bi-trash3"></i> Delete Node</div>`;
+      document.body.appendChild(menu);
+      _nodeCtxMenu = menu;
+
+      menu.querySelector('.node-ctx-delete').addEventListener('click', async () => {
+        removeNodeContextMenu();
+        await deleteNode(nodeId, tag);
+      });
+      // Dismiss on any outside click
+      setTimeout(() => document.addEventListener('click', removeNodeContextMenu, { once: true }), 10);
+    }
+
+    function removeNodeContextMenu() {
+      if (_nodeCtxMenu) { _nodeCtxMenu.remove(); _nodeCtxMenu = null; }
+    }
+
+    async function deleteNode(nodeId, tag) {
+      const nodes = tag._nodes || [];
+      const geomType = tag.location && tag.location.type;
+      const minNodes = geomType === 'Polygon' ? 3 : 2;
+      if (nodes.length <= minNodes) {
+        alert(`Cannot delete: a ${geomType} needs at least ${minNodes} nodes.`);
+        return;
+      }
+      try {
+        const deletedNode = nodes.find((n) => n.id === nodeId);
+        const deletedIdx = nodes.findIndex((n) => n.id === nodeId);
+        const afterNodeId = deletedIdx > 0 ? nodes[deletedIdx - 1].id : null;
+        const remainingIds = nodes.filter((n) => n.id !== nodeId).map((n) => n.id);
+        const res = await authFetch('/survey/updateGISTagCoordinates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gisTagId: tag._id, coordinates: remainingIds }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        // Update in-memory node list
+        tag._nodes = nodes.filter((n) => n.id !== nodeId);
+        updatedNodes.delete(nodeId);
+        redrawFeatureWithNodes(tag);
+        showNodeMarkers(tag); // refresh marker set
+        updateNodeSaveBadge();
+
+        // Push to undo history: undo = re-insert deleted node
+        if (deletedNode) {
+          _pushHistory('Delete node',
+            async () => { // undo: re-insert
+              const insertAfter = afterNodeId || (tag._nodes.length > 0 ? tag._nodes[tag._nodes.length - 1].id : null);
+              if (insertAfter) {
+                const r = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, newNodeId: deletedNode.id, afterNodeId: insertAfter }) });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              } else {
+                const allIds = [...tag._nodes.map(n => n.id), deletedNode.id];
+                const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: allIds }) });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              }
+              tag._nodes.splice(deletedIdx, 0, deletedNode);
+              redrawFeatureWithNodes(tag); showNodeMarkers(tag); updateNodeSaveBadge();
+            },
+            async () => { // redo: remove again
+              const reRemainingIds = tag._nodes.filter(n => n.id !== nodeId).map(n => n.id);
+              const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: reRemainingIds }) });
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              tag._nodes = tag._nodes.filter(n => n.id !== nodeId);
+              updatedNodes.delete(nodeId);
+              redrawFeatureWithNodes(tag); showNodeMarkers(tag); updateNodeSaveBadge();
+            }
+          );
+        }
+      } catch (err) {
+        console.error('deleteNode failed', err);
+        alert('Failed to delete node: ' + err.message);
+      }
+    }
+
+    // Redraw a feature's shape after one of its nodes moved
+    function redrawFeatureWithNodes(tag) {
+      if (!tag._leafletLayer) return;
+      const latlngs = (tag._nodes || []).map(({ id, lat, lon }) => {
+        const p = updatedNodes.has(id) ? updatedNodes.get(id) : { lat, lon };
+        return [p.lat, p.lon];
+      });
+      if (latlngs.length === 0) return;
+      const geomType = tag.location && tag.location.type;
+      if (geomType === 'Polygon') tag._leafletLayer.setLatLngs([latlngs]);
+      else if (geomType === 'LineString') tag._leafletLayer.setLatLngs(latlngs);
+    }
+
+    function updateNodeSaveBadge() {
+      const btn = document.getElementById('btnSaveNodes');
+      if (!btn) return;
+      const count = updatedNodes.size;
+      btn.textContent = count > 0 ? `Save Changes (${count})` : 'Save Changes';
+      btn.disabled = count === 0;
+      btn.style.opacity = count === 0 ? '0.5' : '1';
+    }
+
+    async function deleteFeature(tag) {
+      if (!await showConfirm(`Delete feature "${tag.gisNumber || tag.gisName || 'this feature'}"? This cannot be undone.`, { title: 'Delete Feature', danger: true })) return;
+      try {
+        const res = await authFetch(`/survey/deleteFeature/${tag._id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        // Remove from the map — find and remove the layer from the survey-features group
+        clearFeatureSelection();
+        if (tag._leafletLayer && nodeMarkerGroup) {
+          // The layer lives inside a layerGroup; walk the survey entry to find and remove it
+          tag._leafletLayer.remove();
+        }
+        alert(`Feature "${tag.gisNumber || tag.gisName}" deleted.`);
+      } catch (err) {
+        console.error('deleteFeature failed', err);
+        alert('Failed to delete: ' + err.message);
+      }
+    }
+
+    async function saveNodeChanges() {
+      if (updatedNodes.size === 0) return;
+      const btn = document.getElementById('btnSaveNodes');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+      try {
+        const nodesToUpdate = Array.from(updatedNodes.entries()).map(([id, { lat, lon }]) => ({
+          id,
+          coordinates: [lon, lat], // GeoJSON: [lon, lat]
+        }));
+        const res = await authFetch('/survey/updateNodes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodes: nodesToUpdate }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        updatedNodes.clear();
+        updateNodeSaveBadge();
+        alert(`Saved ${nodesToUpdate.length} node${nodesToUpdate.length === 1 ? '' : 's'}.`);
+      } catch (err) {
+        console.error('saveNodeChanges failed', err);
+        alert('Failed to save: ' + err.message);
+      } finally {
+        if (btn) { btn.disabled = false; updateNodeSaveBadge(); }
+      }
     }
 
     function buildFeaturePopupHtml(tag) {
@@ -680,7 +1420,9 @@
       }
       selectedFeatureLayer = null;
       selectedFeatureNormalStyle = null;
+      clearNodeMarkers();
       hideFeatureDetailsPanel();
+      clearEditHistory();
     }
 
     function toggleGisFeatureSelection(layer, geomType, tag) {
@@ -711,8 +1453,12 @@
       }
       layer.openPopup(); // always show details on selection, select tool or not
 
+      // Store Leaflet layer ref on tag so node-drag can call setLatLngs
+      tag._leafletLayer = layer;
+
       const center = layer.getLatLng ? layer.getLatLng() : layer.getBounds().getCenter();
       showFeatureDetailsPanel(tag, center);
+      showNodeMarkers(tag);
     }
 
     // Right-dock panel mirroring survey-admin-react's PropertyMapView
@@ -720,6 +1466,8 @@
     // survey/drawn feature is selected, same content — GIS number, lat/lng,
     // then every linked survey as its own card (ref/status/occupier/type).
     function showFeatureDetailsPanel(tag, center) {
+      console.log('[showFeatureDetailsPanel] called, tag:', tag && tag.gisNumber, 'center:', center);
+      try {
       document.getElementById('layerStylingPanel').hidden = true;
       const panel = document.getElementById('featureDetailsPanel');
       panel.hidden = false;
@@ -744,16 +1492,38 @@
         })
         .join('');
 
+      const geomType = tag.location && tag.location.type;
+      console.log('[FeatureDetails] tag geomType:', geomType, 'gisNumber:', tag.gisNumber);
+      // Show "Load Inside" for LineString (water zone boundary) and Polygon
+      const canLoadInside = geomType === 'LineString' || geomType === 'Polygon';
       document.getElementById('featureDetailsContent').innerHTML = `
         <div class="panel-section-title">Basic Information</div>
         <div class="field-row"><label>GIS Number</label><span>${tag.gisNumber || '—'}</span></div>
+        <div class="field-row"><label>Type</label><span>${geomType || '—'}</span></div>
         <div class="field-row"><label>Location</label><span>${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}</span></div>
         ${
           surveys.length > 0
             ? `<div class="panel-section-title">Survey Information</div>${surveyCards}`
             : '<div class="panel-section-title">Survey Information</div><div class="tree-item muted">No linked survey</div>'
         }
+        <button class="load-inside-btn" id="btnLoadInsideArea" ${canLoadInside ? '' : 'disabled style="opacity:.4;cursor:not-allowed"'}><i class="bi bi-download"></i> Load Features Inside This Area</button>
+        <button class="save-nodes-btn" id="btnSaveNodes" disabled style="opacity:.5"><i class="bi bi-floppy"></i> Save Changes</button>
+        <button class="delete-feature-btn" id="btnDeleteFeature"><i class="bi bi-trash3"></i> Delete Feature</button>
       `;
+      document.getElementById('btnLoadInsideArea').addEventListener('click', () => {
+        if (canLoadInside) openLoadInsideDialog(tag);
+        else alert('Select a LineString or Polygon feature to load features inside its area.');
+      });
+      document.getElementById('btnSaveNodes').addEventListener('click', saveNodeChanges);
+      document.getElementById('btnDeleteFeature').addEventListener('click', () => deleteFeature(tag));
+      updateNodeSaveBadge();
+      } catch (err) {
+        console.error('[showFeatureDetailsPanel] error:', err);
+        // Still show the panel even if content rendering failed
+        document.getElementById('featureDetailsPanel').hidden = false;
+        document.getElementById('layerStylingPanel').hidden = true;
+        document.getElementById('featureDetailsContent').textContent = 'Error rendering details: ' + err.message;
+      }
     }
 
     function hideFeatureDetailsPanel() {
@@ -790,7 +1560,7 @@
           fillOpacity: 0.8,
         });
       }
-      layer.bindPopup(buildFeaturePopupHtml(tag));
+      layer._tag = tag; // allow splitter & other tools to find the tag from the layer
       layer.on('click', (e) => {
         if (drawMode) {
           // A draw tool is active — this click is placing/snapping a draw
@@ -808,6 +1578,9 @@
     }
 
     async function loadSurveyFeatures() {
+      const loadBtn = document.getElementById('btnLoadFeatures');
+      if (loadBtn) loadBtn.disabled = true;
+      showLoader('Loading survey data…');
       clearFeatureSelection(); // the whole layer is about to be rebuilt
       const bounds = map.getBounds();
       const extent = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
@@ -831,6 +1604,8 @@
         (data.gisTags || []).forEach((tag) => {
           try {
             const latlngs = resolveTagLatLngs(tag, nodeMap);
+            // Store resolved [lon,lat] coords on tag so water-zone polygon ring is available
+            tag._resolvedLonLats = latlngs.map(([lat, lon]) => [lon, lat]);
             const layer = buildFeatureLayer(tag, latlngs, paneName);
             if (layer) group.addLayer(layer);
           } catch (tagErr) {
@@ -855,10 +1630,135 @@
         if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
           alert('Failed to load features: ' + err.message);
         }
+      } finally {
+        hideLoader();
+        if (loadBtn) loadBtn.disabled = false;
       }
     }
 
     document.getElementById('btnLoadFeatures').addEventListener('click', loadSurveyFeatures);
+
+    // ---- Load Features Inside Area (water-zone) --------------------------------
+    // Mirrors survey-admin-react's handleConfirmLoadPolylineFeatures.
+    // Questionnaires are fetched once after login (GET /questionnaire/getQuestionnaireListing)
+    // so the dialog's question-type checklist is populated.
+
+    let questionnaires = [];
+    let loadInsideTag = null;         // the LineString tag currently targeted
+    let polylineLoadedForId = null;   // tag._id for which features were last loaded
+    let polylineLoadedFeatures = [];  // last set of loaded features
+
+    async function fetchQuestionnaires() {
+      try {
+        const res = await authFetch('/questionnaire/getQuestionnaireListing');
+        questionnaires = await res.json();
+      } catch (e) {
+        console.warn('Could not load questionnaires:', e);
+        questionnaires = [];
+      }
+    }
+
+    function openLoadInsideDialog(tag) {
+      loadInsideTag = tag;
+      document.getElementById('loadInsideDesc').textContent =
+        `Select question type(s) to load for features inside "${tag.gisNumber || tag.gisName || 'this area'}".`;
+      const list = document.getElementById('loadInsideChecklist');
+      if (questionnaires.length === 0) {
+        list.innerHTML = '<div class="modal-check-row" style="color:#888">No question types available</div>';
+      } else {
+        list.innerHTML = questionnaires.map((q) => `
+          <label class="modal-check-row">
+            <input type="checkbox" value="${q.tagType}" />
+            ${q.description || q.tagType}
+          </label>`).join('');
+      }
+      document.getElementById('loadInsideModal').hidden = false;
+    }
+
+    document.getElementById('loadInsideCancel').addEventListener('click', () => {
+      document.getElementById('loadInsideModal').hidden = true;
+      loadInsideTag = null;
+    });
+
+    document.getElementById('loadInsideConfirm').addEventListener('click', async () => {
+      if (!loadInsideTag) return;
+      const checked = Array.from(
+        document.querySelectorAll('#loadInsideChecklist input[type=checkbox]:checked')
+      ).map((cb) => cb.value);
+      if (checked.length === 0) { alert('Select at least one question type.'); return; }
+
+      const btn = document.getElementById('loadInsideConfirm');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Loading…';
+
+      const tag = loadInsideTag;
+      document.getElementById('loadInsideModal').hidden = true;
+      loadInsideTag = null;
+
+      try {
+        // Build closed ring from resolved [lon,lat] coords (attached by loadSurveyFeatures)
+        // Fall back to raw location coordinates for Polygon type (already lon,lat)
+        let coords = tag._resolvedLonLats || [];
+        if (coords.length < 2 && tag.location && tag.location.type === 'Polygon') {
+          coords = (tag.location.coordinates[0] || []);
+        }
+        if (coords.length < 2) throw new Error('Feature has no resolved coordinates');
+        const ring = [...coords];
+        const first = ring[0], last = ring[ring.length - 1];
+        if (!first || !last || first[0] !== last[0] || first[1] !== last[1]) ring.push(first);
+
+        const res = await authFetch('/survey/getFeaturesInPolygon', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ polygon: ring, questionnaireTagTypes: checked }),
+        });
+        const data = await res.json();
+        const tags = data.gisTags || data || [];
+
+        // Build a Leaflet layer for each loaded tag (same buildFeatureLayer)
+        const { id, paneName } = createLayerPane();
+        const group = L.layerGroup();
+        tags.forEach((t) => {
+          try {
+            // getFeaturesInPolygon returns resolved coordinates (not node IDs)
+            const loc = t.location;
+            let latlngs = [];
+            if (loc && loc.type === 'Point' && Array.isArray(loc.coordinates)) {
+              latlngs = [[loc.coordinates[1], loc.coordinates[0]]];
+            } else if (loc && (loc.type === 'LineString' || loc.type === 'Polygon') && Array.isArray(loc.coordinates)) {
+              const flat = loc.type === 'Polygon' ? loc.coordinates[0] : loc.coordinates;
+              latlngs = (flat || []).map(([lon, lat]) => [lat, lon]);
+            }
+            const layer = buildFeatureLayer(t, latlngs, paneName);
+            if (layer) group.addLayer(layer);
+          } catch (e) {
+            console.error('Skipping tag', t, e);
+          }
+        });
+
+        // Replace the existing survey-features layer just like the web app does
+        if (surveyFeaturesEntryId !== null) removeLayer(surveyFeaturesEntryId);
+        const entry = registerLayerEntry({
+          id, paneName,
+          type: 'survey-features',
+          key: 'survey-features',
+          label: `Inside Area (${tags.length})`,
+          icon: 'bi-pin-map-fill',
+          layer: group,
+          visible: true,
+        });
+        surveyFeaturesEntryId = entry.id;
+        polylineLoadedForId = tag._id;
+        polylineLoadedFeatures = tags;
+        alert(`Loaded ${tags.length} feature${tags.length === 1 ? '' : 's'} inside the area.`);
+      } catch (err) {
+        console.error('getFeaturesInPolygon failed', err);
+        alert('Failed to load features: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-download"></i> Load';
+      }
+    });
 
     // Mirrors survey-admin-react's domainService: login itself (/auth/login)
     // carries no location — the map-centering point comes from a separate
@@ -895,6 +1795,8 @@
     function showApp() {
       document.getElementById('loginScreen').hidden = true;
       document.getElementById('appShell').hidden = false;
+      document.getElementById('earthCanvas').hidden = true;
+      document.getElementById('earthBranding').hidden = true;
       const statusUser = document.getElementById('statusUser');
       if (statusUser && authState.user) {
         const cityName = authState.city ? authState.city.nagarpalikaName : '';
@@ -911,12 +1813,15 @@
       (async () => {
         await loadBackgroundLayerConfigs();
         await loadDomainInfo();
+        fetchQuestionnaires(); // non-blocking — just populates the water-zone dialog
       })();
     }
 
     function showLogin() {
       document.getElementById('appShell').hidden = true;
       document.getElementById('loginScreen').hidden = false;
+      document.getElementById('earthCanvas').hidden = false;
+      document.getElementById('earthBranding').hidden = false;
     }
 
     async function populateCityDropdown() {
@@ -1024,9 +1929,35 @@
 
     let layerSeq = 0;
     let addedLayers = []; // index 0 = bottom of stack; last = top. Panel renders this reversed (top first) to match the map.
+    let layerGroups = new Map(); // id -> { id, label, collapsed, opacity, opacityExpanded, memberIds }
+    let nextGroupId = 1;
     let draggedLayerId = null;
     let activeLayerId = null; // the vector layer selection tools operate on, like QGIS's "active layer"
     let currentTool = 'pan';
+
+    function createLayerGroup(label) {
+      const id = nextGroupId++;
+      const group = { id, label, collapsed: false, opacity: 1, opacityExpanded: false, memberIds: new Set() };
+      layerGroups.set(id, group);
+      return group;
+    }
+    window.createLayerGroup = createLayerGroup;
+
+    function setLayerOpacity(entry, opacity) {
+      entry.opacity = opacity;
+      const pane = map.getPane(entry.paneName);
+      if (pane) pane.style.opacity = opacity;
+      if (entry.layer && entry.layer.setOpacity) entry.layer.setOpacity(opacity);
+    }
+
+    function setGroupOpacity(group, opacity) {
+      group.opacity = opacity;
+      addedLayers.filter((e) => e.groupId === group.id).forEach((e) => setLayerOpacity(e, opacity));
+    }
+
+    function escHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
 
     // Every managed layer gets its own Leaflet pane so z-order can be
     // controlled uniformly (tiles, images, and vector FeatureGroups all
@@ -1049,46 +1980,123 @@
       });
     }
 
-    function renderLayersPanel() {
-      const layersContainer = document.getElementById('baseMapLayers');
-      layersContainer.innerHTML = [...addedLayers]
-        .reverse()
-        .map(
-          (entry) => `
-        <div class="tree-item layer ${entry.id === activeLayerId ? 'active-layer' : ''}" data-layer-row="${entry.id}" draggable="true">
-          <i class="bi bi-grip-vertical drag-handle"></i>
+    function _layerPropsHtml(entry) {
+      const opacityPct = Math.round((entry.opacity ?? 1) * 100);
+      let propsHtml = '';
+      if (entry.type === 'vector' && entry.extra && entry.extra.geojson) {
+        const fc = entry.extra.geojson;
+        const count = fc.features ? fc.features.length : 0;
+        const types = [...new Set((fc.features || []).map((f) => f.geometry && f.geometry.type).filter(Boolean))].join(', ');
+        propsHtml += `<div class="lp-row"><span class="lp-key">Features</span><span class="lp-val">${count}</span></div>`;
+        propsHtml += `<div class="lp-row"><span class="lp-key">Geometry</span><span class="lp-val">${escHtml(types || '—')}</span></div>`;
+        if (count > 0 && fc.features[0].properties) {
+          Object.entries(fc.features[0].properties).forEach(([k, v]) => {
+            if (k === 'color' || k === 'source') return;
+            propsHtml += `<div class="lp-row"><span class="lp-key">${escHtml(k)}</span><span class="lp-val">${escHtml(String(v ?? ''))}</span></div>`;
+          });
+        }
+      }
+      return `<div class="layer-props-panel" data-props-for="${entry.id}">
+        <div class="lp-opacity">
+          <span class="lp-key">Opacity</span>
+          <input type="range" min="0" max="100" value="${opacityPct}" data-opacity-layer="${entry.id}" />
+          <span class="lp-opacity-val" data-opacity-val="${entry.id}">${opacityPct}%</span>
+        </div>
+        ${propsHtml}
+      </div>`;
+    }
+
+    function _layerRowHtml(entry, isChild) {
+      return `
+        <div class="tree-item layer${isChild ? ' layer-child' : ''}${entry.id === activeLayerId ? ' active-layer' : ''}" data-layer-row="${entry.id}" ${!isChild ? 'draggable="true"' : ''}>
+          ${!isChild ? '<i class="bi bi-grip-vertical drag-handle"></i>' : '<span style="width:8px"></span>'}
           <input type="checkbox" ${entry.visible ? 'checked' : ''} data-layer-id="${entry.id}" />
-          <span class="layer-label" data-layer-label="${entry.id}" title="Click to make this the active layer for selection tools">
-            <i class="bi ${entry.icon}"></i> ${entry.label}
-            ${entry.selected && entry.selected.size ? `<span class="selected-badge">${entry.selected.size} selected</span>` : ''}
+          <span class="layer-label" data-layer-label="${entry.id}" title="Click to set as active layer">
+            <i class="bi ${entry.icon}"></i> ${escHtml(entry.label)}
+            ${entry.selected && entry.selected.size ? `<span class="selected-badge">${entry.selected.size}</span>` : ''}
           </span>
           <span class="layer-actions">
-            ${entry.georefExport ? `<button class="layer-action" data-export-tif-id="${entry.id}" title="Export georeferenced GeoTIFF"><i class="bi bi-file-earmark-image"></i></button>` : ''}
+            <button class="layer-action" data-toggle-props="${entry.id}" title="Properties / Opacity"><i class="bi bi-sliders"></i></button>
+            ${entry.georefExport ? `<button class="layer-action" data-export-tif-id="${entry.id}" title="Export GeoTIFF"><i class="bi bi-file-earmark-image"></i></button>` : ''}
             ${entry.type === 'vector' ? `<button class="layer-action" data-export-id="${entry.id}" title="Export layer"><i class="bi bi-download"></i></button>` : ''}
             <button class="layer-action" data-remove-id="${entry.id}" title="Remove layer"><i class="bi bi-x-lg"></i></button>
           </span>
         </div>
-      `
-        )
-        .join('');
+        ${entry.propsExpanded ? _layerPropsHtml(entry) : ''}`;
+    }
 
-      layersContainer.querySelectorAll('input[data-layer-id]').forEach((checkbox) => {
-        checkbox.addEventListener('change', () => {
-          const entry = addedLayers.find((l) => l.id === Number(checkbox.dataset.layerId));
-          if (!entry) return;
-          entry.visible = checkbox.checked;
-          if (entry.visible) {
-            map.addLayer(entry.layer);
-          } else {
-            map.removeLayer(entry.layer);
+    function _groupHtml(group, members) {
+      const opacityPct = Math.round((group.opacity ?? 1) * 100);
+      return `
+        <div class="tree-item layer-group-header" data-group-row="${group.id}">
+          <i class="bi bi-${group.collapsed ? 'chevron-right' : 'chevron-down'} group-toggle" data-group-toggle="${group.id}" title="Expand/Collapse"></i>
+          <span class="layer-label">${escHtml(group.label)}</span>
+          <span class="group-count">${members.length}</span>
+          <span class="layer-actions">
+            <button class="layer-action" data-toggle-group-props="${group.id}" title="Group Opacity"><i class="bi bi-sliders"></i></button>
+            <button class="layer-action" data-remove-group="${group.id}" title="Remove group and all its layers"><i class="bi bi-x-lg"></i></button>
+          </span>
+        </div>
+        ${group.opacityExpanded ? `
+        <div class="layer-props-panel group-opacity-panel" data-group-props-for="${group.id}">
+          <div class="lp-opacity">
+            <span class="lp-key">Group Opacity</span>
+            <input type="range" min="0" max="100" value="${opacityPct}" data-opacity-group="${group.id}" />
+            <span class="lp-opacity-val" data-group-opacity-val="${group.id}">${opacityPct}%</span>
+          </div>
+        </div>` : ''}
+        ${group.collapsed ? '' : `<div class="layer-group-children">${members.map((e) => _layerRowHtml(e, true)).join('')}</div>`}`;
+    }
+
+    function renderLayersPanel() {
+      const layersContainer = document.getElementById('baseMapLayers');
+      const displayOrder = [...addedLayers].reverse();
+      const seenGroups = new Set();
+      const html = [];
+      for (const entry of displayOrder) {
+        if (!entry.groupId) {
+          html.push(_layerRowHtml(entry, false));
+        } else {
+          if (!seenGroups.has(entry.groupId)) {
+            seenGroups.add(entry.groupId);
+            const group = layerGroups.get(entry.groupId);
+            if (group) {
+              const members = displayOrder.filter((e) => e.groupId === entry.groupId);
+              html.push(_groupHtml(group, members));
+            } else {
+              html.push(_layerRowHtml(entry, false));
+            }
           }
+        }
+      }
+      layersContainer.innerHTML = html.join('');
+
+      // Visibility checkboxes
+      layersContainer.querySelectorAll('input[data-layer-id]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const entry = addedLayers.find((l) => l.id === Number(cb.dataset.layerId));
+          if (!entry) return;
+          entry.visible = cb.checked;
+          entry.visible ? map.addLayer(entry.layer) : map.removeLayer(entry.layer);
         });
       });
 
+      // Remove layer
       layersContainer.querySelectorAll('[data-remove-id]').forEach((btn) => {
         btn.addEventListener('click', () => removeLayer(Number(btn.dataset.removeId)));
       });
 
+      // Remove group (removes all its layers)
+      layersContainer.querySelectorAll('[data-remove-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = Number(btn.dataset.removeGroup);
+          [...addedLayers].filter((e) => e.groupId === gid).forEach((e) => removeLayer(e.id));
+          layerGroups.delete(gid);
+          renderLayersPanel();
+        });
+      });
+
+      // Export GeoTIFF
       layersContainer.querySelectorAll('[data-export-tif-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const entry = addedLayers.find((l) => l.id === Number(btn.dataset.exportTifId));
@@ -1096,10 +2104,12 @@
         });
       });
 
+      // Export vector
       layersContainer.querySelectorAll('[data-export-id]').forEach((btn) => {
         btn.addEventListener('click', () => exportVectorLayer(Number(btn.dataset.exportId)));
       });
 
+      // Set active layer
       layersContainer.querySelectorAll('[data-layer-label]').forEach((label) => {
         label.addEventListener('click', () => {
           activeLayerId = Number(label.dataset.layerLabel);
@@ -1107,30 +2117,78 @@
         });
       });
 
-      layersContainer.querySelectorAll('.tree-item.layer[data-layer-row]').forEach((row) => {
-        const rowId = Number(row.dataset.layerRow);
+      // Toggle layer props / opacity
+      layersContainer.querySelectorAll('[data-toggle-props]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const entry = addedLayers.find((l) => l.id === Number(btn.dataset.toggleProps));
+          if (!entry) return;
+          entry.propsExpanded = !entry.propsExpanded;
+          renderLayersPanel();
+        });
+      });
 
+      // Toggle group opacity panel
+      layersContainer.querySelectorAll('[data-toggle-group-props]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const group = layerGroups.get(Number(btn.dataset.toggleGroupProps));
+          if (!group) return;
+          group.opacityExpanded = !group.opacityExpanded;
+          renderLayersPanel();
+        });
+      });
+
+      // Group collapse/expand toggle
+      layersContainer.querySelectorAll('[data-group-toggle]').forEach((icon) => {
+        icon.addEventListener('click', () => {
+          const group = layerGroups.get(Number(icon.dataset.groupToggle));
+          if (!group) return;
+          group.collapsed = !group.collapsed;
+          renderLayersPanel();
+        });
+      });
+
+      // Individual layer opacity slider
+      layersContainer.querySelectorAll('input[data-opacity-layer]').forEach((slider) => {
+        slider.addEventListener('input', () => {
+          const entry = addedLayers.find((l) => l.id === Number(slider.dataset.opacityLayer));
+          if (!entry) return;
+          const v = slider.value / 100;
+          setLayerOpacity(entry, v);
+          const valEl = layersContainer.querySelector(`[data-opacity-val="${entry.id}"]`);
+          if (valEl) valEl.textContent = slider.value + '%';
+        });
+      });
+
+      // Group opacity slider
+      layersContainer.querySelectorAll('input[data-opacity-group]').forEach((slider) => {
+        slider.addEventListener('input', () => {
+          const group = layerGroups.get(Number(slider.dataset.opacityGroup));
+          if (!group) return;
+          const v = slider.value / 100;
+          setGroupOpacity(group, v);
+          const valEl = layersContainer.querySelector(`[data-group-opacity-val="${group.id}"]`);
+          if (valEl) valEl.textContent = slider.value + '%';
+        });
+      });
+
+      // Drag & drop (only standalone layers, not group children)
+      layersContainer.querySelectorAll('.tree-item.layer[data-layer-row][draggable]').forEach((row) => {
+        const rowId = Number(row.dataset.layerRow);
         row.addEventListener('dragstart', (e) => {
           draggedLayerId = rowId;
           e.dataTransfer.effectAllowed = 'move';
           row.classList.add('dragging');
         });
-
         row.addEventListener('dragend', () => {
           draggedLayerId = null;
           row.classList.remove('dragging');
-          layersContainer
-            .querySelectorAll('.tree-item.layer.drag-over')
-            .forEach((el) => el.classList.remove('drag-over'));
+          layersContainer.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
         });
-
         row.addEventListener('dragover', (e) => {
           e.preventDefault();
           if (draggedLayerId !== null && draggedLayerId !== rowId) row.classList.add('drag-over');
         });
-
         row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-
         row.addEventListener('drop', (e) => {
           e.preventDefault();
           row.classList.remove('drag-over');
@@ -1166,6 +2224,10 @@
     function registerLayerEntry(entry) {
       map.addLayer(entry.layer);
       addedLayers.push(entry);
+      if (entry.groupId) {
+        const group = layerGroups.get(entry.groupId);
+        if (group) group.memberIds.add(entry.id);
+      }
       if (entry.type === 'vector') activeLayerId = entry.id;
       renderLayersPanel();
       applyLayerOrder();
@@ -1179,6 +2241,13 @@
       map.removeLayer(entry.layer);
       const pane = map.getPane(entry.paneName);
       if (pane) pane.remove();
+      if (entry.groupId) {
+        const group = layerGroups.get(entry.groupId);
+        if (group) {
+          group.memberIds.delete(entry.id);
+          if (group.memberIds.size === 0) layerGroups.delete(entry.groupId);
+        }
+      }
       if (activeLayerId === id) activeLayerId = null;
       renderLayersPanel();
     }
@@ -1255,12 +2324,13 @@
       let nextIndex = 0;
       return L.geoJSON(entry.extra.geojson, {
         pane: entry.paneName,
-        style: () => ({ ...VECTOR_BASE_STYLE }),
+        style: (feature) => ({ ...VECTOR_BASE_STYLE, ...(entry.styleFn ? entry.styleFn(feature) : {}) }),
         pointToLayer: (feature, latlng) =>
           L.circleMarker(latlng, { pane: entry.paneName, radius: 5, ...VECTOR_BASE_STYLE }),
         onEachFeature: (feature, leafletLayer) => {
           const featureIndex = nextIndex++;
           leafletLayer.__fidx = featureIndex;
+          leafletLayer.__baseStyle = entry.styleFn ? { ...VECTOR_BASE_STYLE, ...entry.styleFn(feature) } : null;
           if (entry.selected.has(featureIndex)) applyFeatureStyle(leafletLayer, true);
           leafletLayer.on('click', (e) => {
             if (currentTool !== 'select-single' || activeLayerId !== entry.id) return;
@@ -1273,7 +2343,7 @@
 
     function applyFeatureStyle(leafletLayer, selected) {
       if (!leafletLayer.setStyle) return;
-      leafletLayer.setStyle(selected ? VECTOR_SELECTED_STYLE : VECTOR_BASE_STYLE);
+      leafletLayer.setStyle(selected ? VECTOR_SELECTED_STYLE : leafletLayer.__baseStyle || VECTOR_BASE_STYLE);
       if (leafletLayer instanceof L.CircleMarker) leafletLayer.setRadius(selected ? 7 : 5);
     }
 
@@ -1427,6 +2497,66 @@
       clearAllSelections();
     });
 
+    // Space = temporary pan (hold to pan, release to restore previous tool/drawMode)
+    let _spacePrev = null; // { tool, drawMode }
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' || e.repeat || _spacePrev !== null) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+      // Nothing to do if already panning and no draw mode active
+      if (currentTool === 'pan' && !drawMode) return;
+      e.preventDefault();
+      _spacePrev = { tool: currentTool, drawMode };
+      if (drawMode) {
+        // In a draw tool — just enable dragging + grab cursor without
+        // calling setTool/setDrawMode so drawingPoints are preserved
+        map.dragging.enable();
+        map.getContainer().classList.remove('drawing-mode');
+        map.getContainer().style.cursor = 'grab';
+      } else {
+        setTool('pan');
+        map.getContainer().style.cursor = 'grab';
+      }
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code !== 'Space' || _spacePrev === null) return;
+      e.preventDefault();
+      const { tool, drawMode: prevDrawMode } = _spacePrev;
+      _spacePrev = null;
+      map.getContainer().style.cursor = '';
+      if (prevDrawMode) {
+        // Restore draw mode: re-apply cursor/dragging state without resetting points
+        if (prevDrawMode === 'smart-split') map.dragging.disable();
+        map.getContainer().classList.add('drawing-mode');
+      } else {
+        setTool(tool || 'pan');
+      }
+    });
+
+    // Undo / Redo keyboard shortcuts (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+    // Settings shortcut: Ctrl+,
+    // Import shortcuts: Ctrl+Shift+P (GeoPDF), Ctrl+Shift+G (Georeference Image)
+    document.addEventListener('keydown', (e) => {
+      if (!e.ctrlKey) return;
+      if (e.key === 'z' || e.key === 'Z') {
+        if (e.shiftKey) { e.preventDefault(); redoEdit(); }
+        else { e.preventDefault(); undoEdit(); }
+      } else if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault(); redoEdit();
+      } else if (e.key === ',') {
+        e.preventDefault(); openSettingsModal();
+      } else if (e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault(); document.getElementById('btnImportGeoPdf').click();
+      } else if (e.shiftKey && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault(); document.getElementById('btnGeorefImage').click();
+      } else if (!e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault(); document.getElementById('btnLoadFeatures').click();
+      }
+    });
+
+    document.getElementById('btnUndo').addEventListener('click', () => undoEdit());
+    document.getElementById('btnRedo').addEventListener('click', () => redoEdit());
+
     // Clicking empty map space while the single-select tool is active also
     // cancels the active layer's selection (feature clicks stop propagation
     // before reaching here, so this only fires on genuinely empty space).
@@ -1550,6 +2680,7 @@
         rubberLabel: null,
       };
       addMeasureVertex(latlng);
+      updateMeasureBtns();
     }
 
     function onMeasureClick(e) {
@@ -1606,17 +2737,259 @@
       if (s.points.length > 2) {
         mtLabel(s.points[s.points.length - 1], `Total: ${fmtMeters(pathLength(s.points))}<br/>Area: ${fmtArea(ringArea(s.points))}`, 'total');
       }
+      updateMeasureBtns();
     }
     function cancelMeasure() {
       if (!measureState) return;
       const s = measureState;
       measureState = null;
       [s.line, s.rubber, s.liveLabel, s.rubberLabel, ...s.vertexMarkers, ...s.segLabels].forEach((l) => l && measureGroup.removeLayer(l));
+      updateMeasureBtns();
     }
+    function updateMeasureBtns() {
+      const hasLayers = measureGroup.getLayers().length > 0 || measureState !== null;
+      document.getElementById('btnClearMeasure').disabled = !hasLayers;
+      document.getElementById('btnMeasureToPolygon').disabled = !hasLayers;
+    }
+
     function clearMeasurements() {
       measureState = null;
       measureGroup.clearLayers();
+      updateMeasureBtns();
     }
+    // ---- Convert measure lines → polygon --------------------------------
+    // Collects all finished polylines from measureGroup, snaps their endpoints
+    // to merge coincident vertices (within SNAP_M metres), builds an adjacency
+    // graph, and walks it to find a closed ring. That ring is then saved as a
+    // Polygon via POST /survey/createPolygon — same call the draw tool uses.
+
+    const SNAP_M = 1.0; // endpoints ≤ 1 m apart are merged into one vertex
+
+    function getMeasureLines() {
+      const lines = [];
+      measureGroup.eachLayer((layer) => {
+        if (layer instanceof L.Polyline && !(layer instanceof L.Polygon)) {
+          const latlngs = layer.getLatLngs();
+          if (Array.isArray(latlngs) && latlngs.length >= 2) {
+            lines.push(latlngs.map((p) => L.latLng(p.lat, p.lng)));
+          }
+        }
+      });
+      return lines;
+    }
+
+    // Parametric segment intersection.  Returns {t, s, tIn, sIn} where t/s are
+    // the parameters along a-b and c-d respectively, and tIn/sIn indicate whether
+    // that parameter is in the INTERIOR (0 < p < 1) of the segment.
+    // Handles both X-crossings (both interior) and T-junctions (one interior,
+    // one at an endpoint).  Returns null if parallel or entirely outside.
+    function segIntersect(a, b, c, d) {
+      const dx1 = b.lng - a.lng, dy1 = b.lat - a.lat;
+      const dx2 = d.lng - c.lng, dy2 = d.lat - c.lat;
+      const denom = dx1 * dy2 - dy1 * dx2;
+      if (Math.abs(denom) < 1e-14) return null; // parallel / collinear
+      const dx3 = c.lng - a.lng, dy3 = c.lat - a.lat;
+      const t = (dx3 * dy2 - dy3 * dx2) / denom;
+      const s = (dx3 * dy1 - dy3 * dx1) / denom;
+      const eps = 1e-9;
+      if (t < -eps || t > 1 + eps || s < -eps || s > 1 + eps) return null;
+      const tIn = t > eps && t < 1 - eps;
+      const sIn = s > eps && s < 1 - eps;
+      if (!tIn && !sIn) return null; // endpoint-to-endpoint only → handled by SNAP_M
+      return { t, s, tIn, sIn };
+    }
+
+    // Snap all endpoints: flatten every polyline into raw segments, find all
+    // X-crossings AND T-junctions, split segments there, then snap all resulting
+    // endpoints within SNAP_M into canonical vertices.
+    function snapPoints(lines) {
+      // Flatten into raw segments [{a, b}]
+      const rawSegs = [];
+      lines.forEach((line) => {
+        for (let i = 0; i < line.length - 1; i++) {
+          rawSegs.push({ a: line[i], b: line[i + 1] });
+        }
+      });
+
+      // Collect split t-values for each segment from crossings and T-junctions
+      const splitTs = rawSegs.map(() => []);
+      for (let i = 0; i < rawSegs.length; i++) {
+        for (let j = i + 1; j < rawSegs.length; j++) {
+          const ix = segIntersect(rawSegs[i].a, rawSegs[i].b, rawSegs[j].a, rawSegs[j].b);
+          if (!ix) continue;
+          if (ix.tIn) splitTs[i].push(ix.t); // split segment i at the crossing
+          if (ix.sIn) splitTs[j].push(ix.s); // split segment j at the crossing
+        }
+      }
+
+      // Build sub-segments after splitting at every crossing / T-junction point
+      const splitSegs = [];
+      rawSegs.forEach(({ a, b }, i) => {
+        const ts = [0, ...splitTs[i].sort((x, y) => x - y), 1];
+        for (let k = 0; k < ts.length - 1; k++) {
+          const t0 = ts[k], t1 = ts[k + 1];
+          splitSegs.push([
+            L.latLng(a.lat + t0 * (b.lat - a.lat), a.lng + t0 * (b.lng - a.lng)),
+            L.latLng(a.lat + t1 * (b.lat - a.lat), a.lng + t1 * (b.lng - a.lng)),
+          ]);
+        }
+      });
+
+      // Snap all segment endpoints within SNAP_M into canonical vertices
+      const pts = [];
+      function snap(latlng) {
+        for (let i = 0; i < pts.length; i++) {
+          if (map.distance(pts[i], latlng) <= SNAP_M) return i;
+        }
+        pts.push(latlng);
+        return pts.length - 1;
+      }
+
+      const edges = splitSegs
+        .map((seg) => {
+          const vs = seg.map(snap);
+          return vs.filter((v, idx) => idx === 0 || v !== vs[idx - 1]);
+        })
+        .filter((seg) => seg.length >= 2);
+
+      return { pts, edges };
+    }
+
+    // Planar half-edge face tracing — finds ALL minimal closed faces in the
+    // subdivision formed by the measure lines (outer boundary + internal partitions).
+    // For directed half-edge u→v the next half-edge in the face is v→adj[v][(idx_of_u+1)%n]
+    // where adj[v] is sorted CCW by angle.  Interior faces have positive signed area
+    // (CCW winding in geographic lat/lng space).
+    function findAllPolygonFaces(pts, edges) {
+      if (pts.length < 3) return [];
+
+      // Build undirected adjacency without duplicates
+      const neighbors = Array.from({ length: pts.length }, () => []);
+      edges.forEach((seg) => {
+        for (let i = 0; i < seg.length - 1; i++) {
+          const a = seg[i], b = seg[i + 1];
+          if (!neighbors[a].includes(b)) neighbors[a].push(b);
+          if (!neighbors[b].includes(a)) neighbors[b].push(a);
+        }
+      });
+
+      // Sort each vertex's neighbors CCW by angle from that vertex
+      const adj = neighbors.map((nbrs, v) =>
+        [...nbrs].sort((a, b) => {
+          const angA = Math.atan2(pts[a].lat - pts[v].lat, pts[a].lng - pts[v].lng);
+          const angB = Math.atan2(pts[b].lat - pts[v].lat, pts[b].lng - pts[v].lng);
+          return angA - angB;
+        })
+      );
+
+      // Next vertex in face: arriving at 'to' from 'from', take the neighbor of
+      // 'to' that is immediately CCW after 'from' in adj[to].
+      function nextInFace(from, to) {
+        const nbrs = adj[to];
+        const idx = nbrs.indexOf(from);
+        if (idx === -1 || !nbrs.length) return -1;
+        return nbrs[(idx + 1) % nbrs.length];
+      }
+
+      // Shoelace signed area; positive = CCW = interior face in lat/lng coords
+      function signedArea(face) {
+        let a = 0;
+        for (let i = 0; i < face.length; i++) {
+          const j = (i + 1) % face.length;
+          a += pts[face[i]].lng * pts[face[j]].lat - pts[face[j]].lng * pts[face[i]].lat;
+        }
+        return a / 2;
+      }
+
+      const usedHalfEdges = new Set();
+      const faces = [];
+
+      for (let u = 0; u < pts.length; u++) {
+        for (const v of adj[u]) {
+          if (usedHalfEdges.has(`${u}:${v}`)) continue;
+
+          const face = [];
+          let prev = u, curr = v;
+          let guard = pts.length * 2 + 4;
+
+          while (guard-- > 0) {
+            const k = `${prev}:${curr}`;
+            if (usedHalfEdges.has(k)) break;
+            usedHalfEdges.add(k);
+            face.push(curr);
+            const next = nextInFace(prev, curr);
+            if (next === -1 || next === face[0]) break;
+            prev = curr;
+            curr = next;
+          }
+
+          if (face.length >= 3 && signedArea(face) > 0) {
+            faces.push(face);
+          }
+        }
+      }
+
+      return faces;
+    }
+
+    async function convertMeasureToPolygon() {
+      const lines = getMeasureLines();
+      if (lines.length === 0) {
+        alert('No measure lines to convert. Draw some lines with the measure tool first.');
+        return;
+      }
+
+      const { pts, edges } = snapPoints(lines);
+      if (pts.length < 3) {
+        alert('Need at least 3 distinct points to form a polygon.');
+        return;
+      }
+
+      const faces = findAllPolygonFaces(pts, edges);
+      if (faces.length === 0) {
+        alert('The measure lines do not form any closed shapes. Make sure line endpoints connect (within 1 m of each other).');
+        return;
+      }
+
+      const btn = document.getElementById('btnMeasureToPolygon');
+      btn.disabled = true;
+      let created = 0;
+      const errors = [];
+
+      try {
+        for (const face of faces) {
+          const coords = face.map((vi) => [pts[vi].lng, pts[vi].lat]);
+          coords.push(coords[0]); // close ring
+
+          try {
+            const res = await authFetch('/survey/createPolygon', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ coordinates: coords, type: 'Polygon' }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const result = await res.json();
+            addDrawnFeatureToMap(result);
+            created++;
+          } catch (err) {
+            console.error('createPolygon failed for face', face, err);
+            errors.push(err.message);
+          }
+        }
+      } finally {
+        btn.disabled = false;
+      }
+
+      clearMeasurements();
+      if (errors.length) {
+        alert(`Created ${created} of ${faces.length} polygon(s). ${errors.length} failed: ${errors[0]}`);
+      } else {
+        alert(`Created ${created} polygon${created === 1 ? '' : 's'} from measure lines.`);
+      }
+    }
+
+    document.getElementById('btnMeasureToPolygon').addEventListener('click', convertMeasureToPolygon);
+
     function onMeasureToolChange(toolName) {
       map.getContainer().classList.toggle('measuring', toolName === 'measure');
       document.dispatchEvent(new CustomEvent('gis-tool-change', { detail: toolName }));
@@ -1659,7 +3032,7 @@
     let drawPreviewLayer = null;
     let drawnFeaturesEntryId = null;
 
-    const DRAW_MIN_POINTS = { point: 1, line: 2, polygon: 3, rectangle: 2 };
+    const DRAW_MIN_POINTS = { point: 1, line: 2, polygon: 3, rectangle: 2, splitter: 2 };
 
     function clearDrawPreview() {
       if (drawPreviewLayer) {
@@ -1678,7 +3051,7 @@
       // Rectangle and smart-split both auto-complete on a click (second
       // corner / reconnecting to the source polygon) — nothing to manually
       // "Complete" for either, only to cancel.
-      completeBtn.hidden = !active || drawMode === 'rectangle' || drawMode === 'smart-split';
+      completeBtn.hidden = !active || drawMode === 'rectangle' || drawMode === 'smart-split' || drawMode === 'splitter';
       cancelBtn.hidden = !active;
       completeBtn.disabled = !active || drawingPoints.length < (DRAW_MIN_POINTS[drawMode] || 1);
     }
@@ -1704,11 +3077,15 @@
         currentTool = null;
         onMeasureToolChange(null);
         document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => btn.classList.remove('active'));
+        // Disable dbl-click zoom while drawing so double-click completes the shape
+        map.doubleClickZoom.disable();
         if (mode === 'smart-split') {
           map.dragging.disable();
         } else {
           map.dragging.enable();
         }
+      } else {
+        map.doubleClickZoom.enable();
       }
       // Deliberately does NOT touch currentTool, tool-button active
       // classes, or re-enable dragging when mode is null — setTool() is
@@ -1864,11 +3241,15 @@
     // feature. Smart Draw in particular MUST receive clicks that land on a
     // polygon's edge (that's the whole point of it), so feature layers defer
     // to this instead of treating that click as a selection while drawing.
+    // Track last click for double-click detection inside the click handler.
+    // Leaflet's dblclick event is unreliable when doubleClickZoom state changes,
+    // so we detect the double-click directly in the click handler.
+    let _lastDrawClickTime = 0;
+    let _lastDrawClickLatLng = null;
+
     function handleMapDrawClick(latlng) {
       if (!drawMode) return;
       if (drawMode === 'point') {
-        // Single click places the one and only point — no further
-        // placement, matching the React app exactly.
         if (drawingPoints.length === 0) drawingPoints = [latlng];
         redrawDrawPreview();
         updateDrawUI();
@@ -1880,8 +3261,6 @@
           redrawDrawPreview();
           updateDrawUI();
         } else {
-          // Second corner: auto-completes immediately, matching the React
-          // app — no separate Complete step for rectangles.
           const corners = rectangleCorners(drawingPoints[0], latlng);
           submitDrawnFeature(corners.map((p) => [p.lng, p.lat]), 'Polygon');
         }
@@ -1891,6 +3270,43 @@
         handleSmartSplitClick(latlng);
         return;
       }
+      if (drawMode === 'splitter') {
+        // Splitter acts like a line: collect points, double-click or check button to execute
+        const now2 = Date.now();
+        const isDbl = _lastDrawClickLatLng && now2 - _lastDrawClickTime < 400 && map.distance(_lastDrawClickLatLng, latlng) < 15;
+        if (isDbl && drawingPoints.length >= 2) {
+          _lastDrawClickTime = 0; _lastDrawClickLatLng = null;
+          const pts = [...drawingPoints];
+          drawingPoints = []; redrawDrawPreview(); updateDrawUI();
+          executeSplit(pts);
+          return;
+        }
+        _lastDrawClickTime = now2; _lastDrawClickLatLng = latlng;
+        drawingPoints.push(latlng);
+        redrawDrawPreview(); updateDrawUI();
+        return;
+      }
+
+      // Detect double-click for polygon / line: same spot within 400 ms → complete
+      const now = Date.now();
+      const isDoubleClick =
+        _lastDrawClickLatLng &&
+        now - _lastDrawClickTime < 400 &&
+        map.distance(_lastDrawClickLatLng, latlng) < 15;
+
+      if (isDoubleClick && (drawMode === 'polygon' || drawMode === 'line')) {
+        _lastDrawClickTime = 0;
+        _lastDrawClickLatLng = null;
+        const minPts = DRAW_MIN_POINTS[drawMode] || 1;
+        if (drawingPoints.length >= minPts) {
+          const typeByMode = { line: 'LineString', polygon: 'Polygon' };
+          submitDrawnFeature(drawingPoints.map((p) => [p.lng, p.lat]), typeByMode[drawMode]);
+        }
+        return;
+      }
+
+      _lastDrawClickTime = now;
+      _lastDrawClickLatLng = latlng;
       drawingPoints.push(latlng);
       redrawDrawPreview();
       updateDrawUI();
@@ -1903,14 +3319,65 @@
         if (smartSplit) redrawSmartSplitPreview(e.latlng);
         return;
       }
+      if (drawMode === 'splitter' && drawingPoints.length === 1) {
+        redrawDrawPreview(e.latlng);
+        return;
+      }
       if (!drawMode || drawMode === 'point' || drawingPoints.length === 0) return;
       redrawDrawPreview(e.latlng); // live rubber-band to the cursor
+    });
+
+    // ---- Draw-mode keyboard shortcuts (QGIS-style) ----
+    document.addEventListener('keydown', (e) => {
+      if (!drawMode) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+
+      // Backspace / Delete → undo last placed vertex
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        if (drawingPoints.length > 0) {
+          e.preventDefault();
+          drawingPoints.pop();
+          redrawDrawPreview();
+          updateDrawUI();
+        }
+        return;
+      }
+
+      // Escape → cancel in-progress drawing, stay in same draw mode
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const mode = drawMode;
+        setDrawMode(mode); // resets points + preview, keeps same mode active
+        return;
+      }
+
+      // Enter → complete shape (same as ✓ button)
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btnDrawComplete').click();
+        return;
+      }
+    });
+
+    // Right-click during drawing → complete the shape
+    map.on('contextmenu', (e) => {
+      if (!drawMode || drawMode === 'rectangle' || drawMode === 'point') return;
+      if (drawingPoints.length >= (DRAW_MIN_POINTS[drawMode] || 1)) {
+        document.getElementById('btnDrawComplete').click();
+      }
     });
 
     document.getElementById('btnDrawCancel').addEventListener('click', () => setTool('pan'));
 
     document.getElementById('btnDrawComplete').addEventListener('click', () => {
       if (!drawMode || drawingPoints.length < (DRAW_MIN_POINTS[drawMode] || 1)) return;
+      if (drawMode === 'splitter') {
+        const pts = [...drawingPoints];
+        drawingPoints = []; redrawDrawPreview(); updateDrawUI();
+        executeSplit(pts);
+        return;
+      }
       const typeByMode = { point: 'Point', line: 'LineString', polygon: 'Polygon' };
       const coordinates =
         drawMode === 'point'
@@ -1923,6 +3390,7 @@
     // auto-complete-on-second-click.
     async function submitDrawnFeature(coordinates, type) {
       const completeBtn = document.getElementById('btnDrawComplete');
+      const prevMode = drawMode; // remember so we can restart the same tool
       completeBtn.disabled = true;
       try {
         const res = await authFetch('/survey/createPolygon', {
@@ -1932,7 +3400,8 @@
         });
         const result = await res.json();
         addDrawnFeatureToMap(result);
-        setTool('pan');
+        // Stay in the same draw mode — user can immediately draw another feature
+        setDrawMode(prevMode);
       } catch (err) {
         console.error('Failed to save drawn feature', err);
         if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
@@ -1978,6 +3447,142 @@
     // either way; this only creates the plot you pick.
 
     const SNAP_TOLERANCE_PX = 12;
+    // ---- Polygon Splitter -----------------------------------------------
+    // Draw a 2-point line across a loaded polygon to cut it into two pieces.
+    // Reuses the same node IDs for the existing boundary vertices so both
+    // new polygons properly share the intersection nodes.
+
+    // Find where split line (p1→p2 in {lat,lng}) crosses a polygon ring
+    // (array of {lat,lon}).  Returns array of {edgeIdx, t, lat, lon}.
+    // Find where a multi-segment split line crosses a polygon ring.
+    // ring: [{id,lat,lon}], splitPts: [{lat,lng}]
+    // Returns hits sorted by ring traversal order. The split line is treated as
+    // infinite through each segment direction so the user doesn't have to draw it
+    // all the way past the polygon boundary.
+    function findSplitIntersections(ring, splitPts) {
+      const hits = [];
+      const n = ring.length;
+      const eps = 1e-9;
+      for (let si = 0; si < splitPts.length - 1; si++) {
+        const p1 = splitPts[si], p2 = splitPts[si + 1];
+        const dx2 = p2.lng - p1.lng, dy2 = p2.lat - p1.lat;
+        for (let i = 0; i < n; i++) {
+          const a = { lat: ring[i].lat, lng: ring[i].lon };
+          const b = { lat: ring[(i + 1) % n].lat, lng: ring[(i + 1) % n].lon };
+          const dx1 = b.lng - a.lng, dy1 = b.lat - a.lat;
+          const denom = dx1 * dy2 - dy1 * dx2;
+          if (Math.abs(denom) < 1e-14) continue;
+          const dx3 = p1.lng - a.lng, dy3 = p1.lat - a.lat;
+          const t = (dx3 * dy2 - dy3 * dx2) / denom;
+          // t must be strictly interior to the polygon edge (not at a vertex)
+          // s (position on split line) is NOT constrained — line is treated as infinite
+          if (t > eps && t < 1 - eps) {
+            const lat = a.lat + t * dy1, lon = a.lng + t * dx1;
+            const dup = hits.some(h => h.edgeIdx === i && Math.abs(h.t - t) < 1e-9);
+            if (!dup) hits.push({ edgeIdx: i, t, lat, lon });
+          }
+        }
+      }
+      hits.sort((a, b) => a.edgeIdx - b.edgeIdx || a.t - b.t);
+      return hits;
+    }
+
+    async function executeSplit(splitLatLngs) {
+      // Convert Leaflet LatLng array to plain objects
+      const splitPts = splitLatLngs.map(ll => ({ lat: ll.lat, lng: ll.lng }));
+
+      // Collect all loaded polygon tags
+      const polygonTags = [];
+      addedLayers.forEach((entry) => {
+        if (entry.layer) {
+          entry.layer.eachLayer((l) => {
+            if (l._tag && l._tag.location && l._tag.location.type === 'Polygon' && l._tag._nodes && l._tag._nodes.length >= 3) {
+              polygonTags.push(l._tag);
+            }
+          });
+        }
+      });
+
+      if (!polygonTags.length) {
+        alert('No polygon features loaded. Use "Load Features" first, then draw the split line.');
+        return;
+      }
+
+      // Find the first polygon the split line crosses at 2+ boundary points
+      let targetTag = null, hits = [], ring = null;
+      for (const tag of polygonTags) {
+        let r = tag._nodes;
+        // Strip closing duplicate if polygon ring closes on itself
+        if (r.length > 1 && r[0].id === r[r.length - 1].id) r = r.slice(0, -1);
+        const h = findSplitIntersections(r, splitPts);
+        if (h.length >= 2) { targetTag = tag; hits = h; ring = r; break; }
+      }
+
+      if (!targetTag) {
+        alert('Split line does not cross any loaded polygon at 2 boundary points.\n\nDraw the line so it passes through the polygon (it can start and end anywhere).');
+        return;
+      }
+
+      const n = ring.length;
+      let ix1 = hits[0], ix2 = hits[hits.length - 1];
+      if (ix1.edgeIdx > ix2.edgeIdx || (ix1.edgeIdx === ix2.edgeIdx && ix1.t > ix2.t)) {
+        [ix1, ix2] = [ix2, ix1];
+      }
+      const e1 = ix1.edgeIdx, e2 = ix2.edgeIdx;
+
+      try {
+        // Create the two shared intersection nodes (same IDs in both result polygons)
+        const r1 = await authFetch('/survey/createNode', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coordinates: [ix1.lon, ix1.lat] }),
+        });
+        if (!r1.ok) throw new Error(`createNode: HTTP ${r1.status}`);
+        const ixNode1 = await r1.json(); // { id, coordinates:[lon,lat] }
+
+        const r2 = await authFetch('/survey/createNode', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ coordinates: [ix2.lon, ix2.lat] }),
+        });
+        if (!r2.ok) throw new Error(`createNode: HTTP ${r2.status}`);
+        const ixNode2 = await r2.json();
+
+        // poly1 — ixNode1 → existing boundary nodes between e1 and e2 → ixNode2
+        const poly1Ids = [ixNode1.id];
+        for (let i = e1 + 1; i <= e2; i++) poly1Ids.push(ring[i].id);
+        poly1Ids.push(ixNode2.id);
+
+        // poly2 — ixNode2 → existing boundary nodes from e2+1 wrapping to e1 → ixNode1
+        // Both polygons share ixNode1.id and ixNode2.id — these are the split boundary nodes
+        const poly2Ids = [ixNode2.id];
+        for (let i = e2 + 1; i < n; i++) poly2Ids.push(ring[i].id);
+        for (let i = 0; i <= e1; i++) poly2Ids.push(ring[i].id);
+        poly2Ids.push(ixNode1.id);
+
+        // Update original polygon to become poly1
+        const ru = await authFetch('/survey/updateGISTagCoordinates', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gisTagId: targetTag._id, coordinates: poly1Ids }),
+        });
+        if (!ru.ok) throw new Error(`updateGISTagCoordinates: HTTP ${ru.status}`);
+
+        // Create the second polygon with shared boundary nodes
+        const rn = await authFetch('/survey/createPolygonWithNodes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodeIds: poly2Ids, type: 'Polygon' }),
+        });
+        if (!rn.ok) throw new Error(`createPolygonWithNodes: HTTP ${rn.status}`);
+
+        // Reload all survey features so both split polygons render fresh with
+        // correct node data, working midpoint handles and node editing.
+        clearFeatureSelection();
+        setTool('pan');
+        await loadSurveyFeatures();
+      } catch (err) {
+        console.error('executeSplit failed', err);
+        alert('Split failed: ' + err.message);
+      }
+    }
+
     let smartSplit = null; // { ring, sourceLayer, entry, exit }
     let smartSplitPreviewLayers = []; // the two candidate shapes, shown while the choice modal is open
     let smartSplitCandidates = null; // [candidateA, candidateB] latlng rings, set by finishSmartSplit
@@ -2192,12 +3797,10 @@
         alert('No features selected on the active layer. Use the select tools first.');
         return;
       }
-      const confirmed = confirm(
-        `Delete ${entry.selected.size} selected feature(s) from "${entry.label}"?\n\n` +
-          'This only changes the copy open in the app — the original file on disk is left untouched. ' +
-          'Use Export to save the result as a new file.'
-      );
-      if (confirmed) deleteSelectedFeatures(entry);
+      showConfirm(
+        `Delete ${entry.selected.size} selected feature(s) from "${entry.label}"?\n\nThis only changes the copy open in the app — the original file on disk is left untouched. Use Export to save the result as a new file.`,
+        { title: 'Delete Selected', danger: true }
+      ).then((confirmed) => { if (confirmed) deleteSelectedFeatures(entry); });
     });
 
     // ---------- Raster import / export ----------
@@ -2283,8 +3886,212 @@
       }
       exportVectorLayer(lastVector.id);
     });
+
   </script>
+  <script src="layout.js"></script>
+  <script src="../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script type="module" src="geoPdfImport.mjs"></script>
   <script src="plotDetect.js"></script>
   <script src="imageGeoref.js"></script>
+
+  <!-- ===== Rotating Earth background animation ===== -->
+  <script>
+  (function initEarth() {
+    const canvas = document.getElementById('earthCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const D2R = Math.PI / 180;
+
+    let W, H, R, cx, cy;
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      R = Math.min(W, H) * 0.40;
+      cx = W / 2;
+      cy = H / 2;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // ---- Stars ----
+    const STAR_COUNT = 280;
+    const stars = Array.from({length: STAR_COUNT}, () => ({
+      x: Math.random(), y: Math.random(),
+      r: Math.random() * 1.3 + 0.15,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.4 + Math.random() * 0.9,
+    }));
+
+    // ---- Continent outlines [lon, lat] ----
+    const LAND = [
+      // North America
+      [[-165,72],[-140,70],[-130,60],[-124,49],[-95,49],[-83,46],
+       [-71,45],[-70,42],[-76,35],[-80,25],[-87,16],[-83,10],[-77,8],
+       [-90,16],[-96,19],[-104,19],[-114,22],[-117,32],[-124,38],
+       [-130,55],[-140,60],[-165,72]],
+      // Greenland
+      [[-73,76],[-24,76],[-18,70],[-24,65],[-44,60],[-52,66],[-60,76],[-73,76]],
+      // South America
+      [[-80,12],[-62,11],[-50,5],[-35,-5],[-35,-20],[-40,-23],
+       [-48,-28],[-53,-33],[-58,-38],[-63,-42],[-68,-55],
+       [-75,-50],[-73,-42],[-66,-33],[-58,-28],[-52,-15],
+       [-48,-5],[-50,5],[-62,11],[-80,12]],
+      // Europe
+      [[-10,36],[0,36],[5,43],[10,44],[15,44],[20,44],[25,46],
+       [28,56],[20,60],[10,58],[5,58],[0,51],[-5,48],[-8,44],[-10,36]],
+      // Africa
+      [[-5,37],[10,37],[20,37],[30,30],[37,22],[42,12],[43,2],
+       [42,-2],[40,-10],[35,-20],[32,-30],[28,-35],[18,-35],
+       [15,-30],[12,-20],[10,-10],[8,5],[5,10],[0,5],[-5,2],
+       [-10,5],[-15,10],[-17,15],[-17,20],[-15,25],[-10,30],[-5,37]],
+      // Asia
+      [[25,46],[30,46],[35,36],[38,37],[42,37],[50,30],[55,25],
+       [60,22],[65,20],[70,20],[75,15],[80,10],[100,15],[110,20],
+       [125,25],[140,35],[140,45],[135,60],[130,55],[140,65],[140,70],
+       [130,65],[120,65],[100,70],[80,73],[60,68],[40,70],[30,70],[25,70],[25,46]],
+      // India peninsula
+      [[68,22],[80,8],[85,8],[92,22],[68,22]],
+      // Australia
+      [[115,-22],[120,-18],[130,-15],[135,-15],[140,-18],[145,-20],
+       [148,-22],[150,-25],[152,-27],[153,-28],[150,-33],[147,-38],
+       [140,-38],[135,-35],[130,-33],[125,-33],[115,-33],[114,-28],[115,-22]],
+    ];
+
+    const ANTARCTICA = [
+      [-180,-68],[-150,-72],[-120,-68],[-90,-74],[-60,-68],[-30,-72],
+      [0,-68],[30,-72],[60,-68],[90,-74],[120,-68],[150,-72],[180,-68],
+      [180,-90],[-180,-90],[-180,-68]
+    ];
+
+    const ARCTIC = [
+      [-180,74],[-130,74],[-100,82],[-60,85],[0,85],[60,85],
+      [100,82],[150,74],[180,74],[180,90],[-180,90],[-180,74]
+    ];
+
+    // ---- Orthographic projection ----
+    function proj(lon, lat, rotY) {
+      const phi = lat * D2R;
+      const lam = lon * D2R - rotY;
+      return {
+        x: cx + R * Math.cos(phi) * Math.sin(lam),
+        y: cy - R * Math.sin(phi),
+        vis: Math.cos(phi) * Math.cos(lam) > -0.08,
+      };
+    }
+
+    function drawPoly(pts, rotY) {
+      ctx.beginPath();
+      let first = true;
+      pts.forEach(([lon, lat]) => {
+        const { x, y, vis } = proj(lon, lat, rotY);
+        if (first) { ctx.moveTo(x, y); first = false; }
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Full rotation every 55 seconds (slow & majestic)
+    const PERIOD = 55000;
+
+    function frame(ts) {
+      if (canvas.hidden) { requestAnimationFrame(frame); return; }
+      const rotY = (ts / PERIOD) * Math.PI * 2;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Deep space
+      ctx.fillStyle = '#00060f';
+      ctx.fillRect(0, 0, W, H);
+
+      // Stars with gentle twinkle
+      stars.forEach(s => {
+        const opc = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(s.phase + ts * 0.001 * s.speed));
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(210,225,255,${opc.toFixed(2)})`;
+        ctx.fill();
+      });
+
+      // Outer atmosphere halo
+      const haloR = R * 1.09;
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.88, cx, cy, haloR);
+      halo.addColorStop(0,   'rgba(80,150,255,0.32)');
+      halo.addColorStop(0.5, 'rgba(50,110,230,0.10)');
+      halo.addColorStop(1,   'rgba(30, 70,210,0)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = halo;
+      ctx.fill();
+
+      // ---- Globe clip ----
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Ocean
+      const ocean = ctx.createRadialGradient(cx - R*0.22, cy - R*0.22, R*0.05, cx, cy, R);
+      ocean.addColorStop(0,   '#1e6baa');
+      ocean.addColorStop(0.5, '#0d4278');
+      ocean.addColorStop(1,   '#051c40');
+      ctx.fillStyle = ocean;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      // Land masses
+      ctx.fillStyle   = '#357a30';
+      ctx.strokeStyle = 'rgba(25,55,20,0.25)';
+      ctx.lineWidth   = 0.6;
+      LAND.forEach(poly => { drawPoly(poly, rotY); ctx.stroke(); });
+
+      // Antarctica
+      ctx.fillStyle   = '#c8daea';
+      ctx.strokeStyle = 'rgba(160,195,220,0.2)';
+      drawPoly(ANTARCTICA, rotY); ctx.stroke();
+
+      // Arctic ice
+      ctx.fillStyle   = 'rgba(215,232,245,0.72)';
+      ctx.strokeStyle = 'rgba(190,215,235,0.15)';
+      drawPoly(ARCTIC, rotY); ctx.stroke();
+
+      // Night-side shadow (terminator)
+      const night = ctx.createLinearGradient(cx + R*0.1, cy - R, cx + R, cy + R*0.6);
+      night.addColorStop(0,    'rgba(0,4,18,0)');
+      night.addColorStop(0.52, 'rgba(0,4,18,0)');
+      night.addColorStop(1,    'rgba(0,4,22,0.84)');
+      ctx.fillStyle = night;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      // Atmospheric edge tint
+      const atmEdge = ctx.createRadialGradient(cx, cy, R * 0.73, cx, cy, R);
+      atmEdge.addColorStop(0,   'rgba(55,120,230,0)');
+      atmEdge.addColorStop(0.75,'rgba(55,120,230,0.06)');
+      atmEdge.addColorStop(1,   'rgba(65,135,255,0.38)');
+      ctx.fillStyle = atmEdge;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      // Specular highlight (top-left)
+      const spec = ctx.createRadialGradient(cx - R*0.36, cy - R*0.36, 0, cx - R*0.14, cy - R*0.14, R*0.62);
+      spec.addColorStop(0,   'rgba(255,255,255,0.20)');
+      spec.addColorStop(0.35,'rgba(255,255,255,0.05)');
+      spec.addColorStop(1,   'rgba(255,255,255,0)');
+      ctx.fillStyle = spec;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      // Limb darkening
+      const limb = ctx.createRadialGradient(cx, cy, R * 0.68, cx, cy, R);
+      limb.addColorStop(0, 'rgba(0,0,12,0)');
+      limb.addColorStop(1, 'rgba(0,0,20,0.58)');
+      ctx.fillStyle = limb;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+      ctx.restore();
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  })();
+  </script>
 </body>
 </html>

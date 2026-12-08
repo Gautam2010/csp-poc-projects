@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { GisIoBridge } = require('./gisIoBridge');
@@ -48,6 +48,11 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#2b2b2b',
+    icon: path.join(__dirname, 'logo/logo.png'),
+    // VS Code-style: no native title bar / menu; the app's own menu bar is
+    // the title bar and Windows draws min / max / close in its right end.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#2d2d2d', symbolColor: '#cccccc', height: 32 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -56,6 +61,20 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  // With no application menu, keep the handy shortcuts: F12 dev tools,
+  // Ctrl+R reload, Ctrl+Shift+I dev tools.
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    const key = input.key.toLowerCase();
+    if (key === 'f12' || (input.control && input.shift && key === 'i')) {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    } else if (input.control && key === 'r') {
+      mainWindow.webContents.reload();
+      event.preventDefault();
+    }
+  });
 }
 
 function createGeoreferencerWindow() {
@@ -86,6 +105,7 @@ function createGeoreferencerWindow() {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null); // removes the native File/Edit/View bar
   createWindow();
   gisIo.start().catch((err) => console.error(err.message));
 

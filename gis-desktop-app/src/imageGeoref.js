@@ -501,16 +501,12 @@
   });
   document.getElementById('grDetect').addEventListener('click', () => {
     if (!S) return;
-    if (S.gcps.length < 2) {
-      flashPanel('Align the image first (2+ GCPs recommended)');
-      if (!confirm('The image has fewer than 2 GCPs, so plots may be placed inaccurately. Continue anyway?')) return;
-    }
-    const btn = document.getElementById('grDetect');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Detecting…';
-    // let the button repaint before the heavy work
-    setTimeout(() => {
-      try {
+    const doDetect = () => {
+      const btn = document.getElementById('grDetect');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Detecting…';
+      setTimeout(() => {
+        try {
         createPlotLayer(window.detectPlots(S.img, {
           threshold: +document.getElementById('grThr').value,
           closeGaps: +document.getElementById('grGap').value,
@@ -525,6 +521,16 @@
         btn.innerHTML = '<i class="bi bi-magic"></i> Auto-create plots';
       }
     }, 30);
+    };
+    if (S.gcps.length < 2) {
+      flashPanel('Align the image first (2+ GCPs recommended)');
+      (typeof window.showConfirm === 'function'
+        ? window.showConfirm('The image has fewer than 2 GCPs, so plots may be placed inaccurately. Continue anyway?', { title: 'Low GCP Count' })
+        : Promise.resolve(window.confirm('The image has fewer than 2 GCPs, so plots may be placed inaccurately. Continue anyway?'))
+      ).then((ok) => { if (ok) doDetect(); });
+    } else {
+      doDetect();
+    }
   });
 
   function createPlotLayer(found) {
@@ -636,9 +642,11 @@
 
   // ---------- entry point ----------
   function startFromFile(file) {
+    if (typeof window.showLoader === 'function') window.showLoader('Loading image…');
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
+      if (typeof window.hideLoader === 'function') window.hideLoader();
       if (S) endSession(true);
       if (typeof setTool === 'function') setTool('pan');
       S = makeSession(img, file.name);
@@ -654,7 +662,7 @@
       panel.hidden = false;
       refresh();
     };
-    img.onerror = () => alert('Could not load that image (use PNG, JPEG, WebP, GIF or BMP).');
+    img.onerror = () => { if (typeof window.hideLoader === 'function') window.hideLoader(); alert('Could not load that image (use PNG, JPEG, WebP, GIF or BMP).'); };
     img.src = url;
   }
 
