@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('gisAPI', {
   onGeorefResult: (callback) => ipcRenderer.on('georef:addLayer', (_event, result) => callback(result)),
   exportGeorefTiff: (payload) => ipcRenderer.invoke('georef:exportTiff', payload),
   copyToClipboard: (text) => ipcRenderer.invoke('app:copyToClipboard', text),
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
 });

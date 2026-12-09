@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<title>GeoLens Desktop GIS</title>
+<title>Capital GIS Solution</title>
 <link rel="stylesheet" href="../node_modules/leaflet/dist/leaflet.css" />
 <link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-  <!-- Earth background canvas (login screen only) -->
-  <canvas id="earthCanvas" class="earth-canvas"></canvas>
+  <!-- mapex.ai-style background (login screen only) -->
+  <div id="loginBg" class="login-bg"></div>
 
   <!-- Top branding strip -->
   <div class="earth-branding" id="earthBranding">
@@ -21,7 +21,7 @@
   <!-- Login screen: city picker + credentials, shown until authenticated -->
   <div class="login-screen" id="loginScreen">
     <div class="login-card">
-      <div class="login-brand"><img src="logo/logo.png" class="login-logo" alt="GeoLens" /> GeoLens Desktop GIS</div>
+      <div class="login-brand"><img src="logo/csp-logo.png" class="login-logo login-logo-csp" alt="CSP" /><span class="login-brand-tagline">Transforming Geospatial Data into Intelligence.</span></div>
 
       <label class="login-label" for="loginCity">City</label>
       <select class="login-input" id="loginCity">
@@ -44,7 +44,7 @@
 
   <!-- Menu bar -->
   <div class="menubar">
-    <div class="titlebar-icon"><img src="logo/logo.png" class="titlebar-logo" alt="GeoLens" /></div>
+    <div class="titlebar-icon"><img src="logo/logo.png" class="titlebar-logo" alt="Capital GIS Solution" /></div>
     <div class="menu-item">Project</div>
     <div class="menu-item">Edit</div>
     <div class="menu-item">View</div>
@@ -1795,7 +1795,7 @@
     function showApp() {
       document.getElementById('loginScreen').hidden = true;
       document.getElementById('appShell').hidden = false;
-      document.getElementById('earthCanvas').hidden = true;
+      document.getElementById('loginBg').hidden = true;
       document.getElementById('earthBranding').hidden = true;
       const statusUser = document.getElementById('statusUser');
       if (statusUser && authState.user) {
@@ -1820,7 +1820,7 @@
     function showLogin() {
       document.getElementById('appShell').hidden = true;
       document.getElementById('loginScreen').hidden = false;
-      document.getElementById('earthCanvas').hidden = false;
+      document.getElementById('loginBg').hidden = false;
       document.getElementById('earthBranding').hidden = false;
     }
 
@@ -3551,12 +3551,12 @@
         for (let i = e1 + 1; i <= e2; i++) poly1Ids.push(ring[i].id);
         poly1Ids.push(ixNode2.id);
 
-        // poly2 — ixNode2 → existing boundary nodes from e2+1 wrapping to e1 → ixNode1
-        // Both polygons share ixNode1.id and ixNode2.id — these are the split boundary nodes
-        const poly2Ids = [ixNode2.id];
-        for (let i = e2 + 1; i < n; i++) poly2Ids.push(ring[i].id);
-        for (let i = 0; i <= e1; i++) poly2Ids.push(ring[i].id);
-        poly2Ids.push(ixNode1.id);
+        // poly2 coordinates — ix2 → ring[e2+1..n-1] → ring[0..e1] → ix1 → close
+        const poly2Coords = [[ix2.lon, ix2.lat]];
+        for (let i = e2 + 1; i < n; i++) poly2Coords.push([ring[i].lon, ring[i].lat]);
+        for (let i = 0; i <= e1; i++) poly2Coords.push([ring[i].lon, ring[i].lat]);
+        poly2Coords.push([ix1.lon, ix1.lat]);
+        poly2Coords.push([ix2.lon, ix2.lat]); // close ring
 
         // Update original polygon to become poly1
         const ru = await authFetch('/survey/updateGISTagCoordinates', {
@@ -3565,13 +3565,12 @@
         });
         if (!ru.ok) throw new Error(`updateGISTagCoordinates: HTTP ${ru.status}`);
 
-        // Create the second polygon with shared boundary nodes
-        const rn = await authFetch('/survey/createPolygonWithNodes', {
+        // Create the second polygon from actual coordinates
+        const rn = await authFetch('/survey/createPolygon', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nodeIds: poly2Ids, type: 'Polygon' }),
+          body: JSON.stringify({ coordinates: poly2Coords, type: 'Polygon' }),
         });
-        if (!rn.ok) throw new Error(`createPolygonWithNodes: HTTP ${rn.status}`);
-
+        if (!rn.ok) throw new Error(`createPolygon: HTTP ${rn.status}`);
         // Reload all survey features so both split polygons render fresh with
         // correct node data, working midpoint handles and node editing.
         clearFeatureSelection();
@@ -3894,204 +3893,16 @@
   <script src="plotDetect.js"></script>
   <script src="imageGeoref.js"></script>
 
-  <!-- ===== Rotating Earth background animation ===== -->
+
+
+  <!-- ===== Branding version ===== -->
   <script>
-  (function initEarth() {
-    const canvas = document.getElementById('earthCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const D2R = Math.PI / 180;
-
-    let W, H, R, cx, cy;
-    function resize() {
-      W = canvas.width = window.innerWidth;
-      H = canvas.height = window.innerHeight;
-      R = Math.min(W, H) * 0.40;
-      cx = W / 2;
-      cy = H / 2;
-    }
-    resize();
-    window.addEventListener('resize', resize);
-
-    // ---- Stars ----
-    const STAR_COUNT = 280;
-    const stars = Array.from({length: STAR_COUNT}, () => ({
-      x: Math.random(), y: Math.random(),
-      r: Math.random() * 1.3 + 0.15,
-      phase: Math.random() * Math.PI * 2,
-      speed: 0.4 + Math.random() * 0.9,
-    }));
-
-    // ---- Continent outlines [lon, lat] ----
-    const LAND = [
-      // North America
-      [[-165,72],[-140,70],[-130,60],[-124,49],[-95,49],[-83,46],
-       [-71,45],[-70,42],[-76,35],[-80,25],[-87,16],[-83,10],[-77,8],
-       [-90,16],[-96,19],[-104,19],[-114,22],[-117,32],[-124,38],
-       [-130,55],[-140,60],[-165,72]],
-      // Greenland
-      [[-73,76],[-24,76],[-18,70],[-24,65],[-44,60],[-52,66],[-60,76],[-73,76]],
-      // South America
-      [[-80,12],[-62,11],[-50,5],[-35,-5],[-35,-20],[-40,-23],
-       [-48,-28],[-53,-33],[-58,-38],[-63,-42],[-68,-55],
-       [-75,-50],[-73,-42],[-66,-33],[-58,-28],[-52,-15],
-       [-48,-5],[-50,5],[-62,11],[-80,12]],
-      // Europe
-      [[-10,36],[0,36],[5,43],[10,44],[15,44],[20,44],[25,46],
-       [28,56],[20,60],[10,58],[5,58],[0,51],[-5,48],[-8,44],[-10,36]],
-      // Africa
-      [[-5,37],[10,37],[20,37],[30,30],[37,22],[42,12],[43,2],
-       [42,-2],[40,-10],[35,-20],[32,-30],[28,-35],[18,-35],
-       [15,-30],[12,-20],[10,-10],[8,5],[5,10],[0,5],[-5,2],
-       [-10,5],[-15,10],[-17,15],[-17,20],[-15,25],[-10,30],[-5,37]],
-      // Asia
-      [[25,46],[30,46],[35,36],[38,37],[42,37],[50,30],[55,25],
-       [60,22],[65,20],[70,20],[75,15],[80,10],[100,15],[110,20],
-       [125,25],[140,35],[140,45],[135,60],[130,55],[140,65],[140,70],
-       [130,65],[120,65],[100,70],[80,73],[60,68],[40,70],[30,70],[25,70],[25,46]],
-      // India peninsula
-      [[68,22],[80,8],[85,8],[92,22],[68,22]],
-      // Australia
-      [[115,-22],[120,-18],[130,-15],[135,-15],[140,-18],[145,-20],
-       [148,-22],[150,-25],[152,-27],[153,-28],[150,-33],[147,-38],
-       [140,-38],[135,-35],[130,-33],[125,-33],[115,-33],[114,-28],[115,-22]],
-    ];
-
-    const ANTARCTICA = [
-      [-180,-68],[-150,-72],[-120,-68],[-90,-74],[-60,-68],[-30,-72],
-      [0,-68],[30,-72],[60,-68],[90,-74],[120,-68],[150,-72],[180,-68],
-      [180,-90],[-180,-90],[-180,-68]
-    ];
-
-    const ARCTIC = [
-      [-180,74],[-130,74],[-100,82],[-60,85],[0,85],[60,85],
-      [100,82],[150,74],[180,74],[180,90],[-180,90],[-180,74]
-    ];
-
-    // ---- Orthographic projection ----
-    function proj(lon, lat, rotY) {
-      const phi = lat * D2R;
-      const lam = lon * D2R - rotY;
-      return {
-        x: cx + R * Math.cos(phi) * Math.sin(lam),
-        y: cy - R * Math.sin(phi),
-        vis: Math.cos(phi) * Math.cos(lam) > -0.08,
-      };
-    }
-
-    function drawPoly(pts, rotY) {
-      ctx.beginPath();
-      let first = true;
-      pts.forEach(([lon, lat]) => {
-        const { x, y, vis } = proj(lon, lat, rotY);
-        if (first) { ctx.moveTo(x, y); first = false; }
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Full rotation every 55 seconds (slow & majestic)
-    const PERIOD = 55000;
-
-    function frame(ts) {
-      if (canvas.hidden) { requestAnimationFrame(frame); return; }
-      const rotY = (ts / PERIOD) * Math.PI * 2;
-
-      ctx.clearRect(0, 0, W, H);
-
-      // Deep space
-      ctx.fillStyle = '#00060f';
-      ctx.fillRect(0, 0, W, H);
-
-      // Stars with gentle twinkle
-      stars.forEach(s => {
-        const opc = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(s.phase + ts * 0.001 * s.speed));
-        ctx.beginPath();
-        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(210,225,255,${opc.toFixed(2)})`;
-        ctx.fill();
-      });
-
-      // Outer atmosphere halo
-      const haloR = R * 1.09;
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.88, cx, cy, haloR);
-      halo.addColorStop(0,   'rgba(80,150,255,0.32)');
-      halo.addColorStop(0.5, 'rgba(50,110,230,0.10)');
-      halo.addColorStop(1,   'rgba(30, 70,210,0)');
-      ctx.beginPath();
-      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
-      ctx.fillStyle = halo;
-      ctx.fill();
-
-      // ---- Globe clip ----
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.clip();
-
-      // Ocean
-      const ocean = ctx.createRadialGradient(cx - R*0.22, cy - R*0.22, R*0.05, cx, cy, R);
-      ocean.addColorStop(0,   '#1e6baa');
-      ocean.addColorStop(0.5, '#0d4278');
-      ocean.addColorStop(1,   '#051c40');
-      ctx.fillStyle = ocean;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-      // Land masses
-      ctx.fillStyle   = '#357a30';
-      ctx.strokeStyle = 'rgba(25,55,20,0.25)';
-      ctx.lineWidth   = 0.6;
-      LAND.forEach(poly => { drawPoly(poly, rotY); ctx.stroke(); });
-
-      // Antarctica
-      ctx.fillStyle   = '#c8daea';
-      ctx.strokeStyle = 'rgba(160,195,220,0.2)';
-      drawPoly(ANTARCTICA, rotY); ctx.stroke();
-
-      // Arctic ice
-      ctx.fillStyle   = 'rgba(215,232,245,0.72)';
-      ctx.strokeStyle = 'rgba(190,215,235,0.15)';
-      drawPoly(ARCTIC, rotY); ctx.stroke();
-
-      // Night-side shadow (terminator)
-      const night = ctx.createLinearGradient(cx + R*0.1, cy - R, cx + R, cy + R*0.6);
-      night.addColorStop(0,    'rgba(0,4,18,0)');
-      night.addColorStop(0.52, 'rgba(0,4,18,0)');
-      night.addColorStop(1,    'rgba(0,4,22,0.84)');
-      ctx.fillStyle = night;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-      // Atmospheric edge tint
-      const atmEdge = ctx.createRadialGradient(cx, cy, R * 0.73, cx, cy, R);
-      atmEdge.addColorStop(0,   'rgba(55,120,230,0)');
-      atmEdge.addColorStop(0.75,'rgba(55,120,230,0.06)');
-      atmEdge.addColorStop(1,   'rgba(65,135,255,0.38)');
-      ctx.fillStyle = atmEdge;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-      // Specular highlight (top-left)
-      const spec = ctx.createRadialGradient(cx - R*0.36, cy - R*0.36, 0, cx - R*0.14, cy - R*0.14, R*0.62);
-      spec.addColorStop(0,   'rgba(255,255,255,0.20)');
-      spec.addColorStop(0.35,'rgba(255,255,255,0.05)');
-      spec.addColorStop(1,   'rgba(255,255,255,0)');
-      ctx.fillStyle = spec;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-      // Limb darkening
-      const limb = ctx.createRadialGradient(cx, cy, R * 0.68, cx, cy, R);
-      limb.addColorStop(0, 'rgba(0,0,12,0)');
-      limb.addColorStop(1, 'rgba(0,0,20,0.58)');
-      ctx.fillStyle = limb;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-      ctx.restore();
-
-      requestAnimationFrame(frame);
-    }
-
-    requestAnimationFrame(frame);
-  })();
+  if (window.gisAPI && window.gisAPI.getAppVersion) {
+    window.gisAPI.getAppVersion().then(v => {
+      const el = document.getElementById('earthBrandingVer');
+      if (el) el.textContent = 'v' + v;
+    });
+  }
   </script>
 </body>
 </html>

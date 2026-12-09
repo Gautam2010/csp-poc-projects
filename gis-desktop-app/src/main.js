@@ -123,6 +123,7 @@ app.on('before-quit', () => {
 });
 
 ipcMain.handle('app:getConfig', () => getConfig(app));
+ipcMain.handle('app:getVersion', () => app.getVersion());
 
 ipcMain.handle('app:copyToClipboard', (_event, text) => {
   clipboard.writeText(String(text));

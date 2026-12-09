@@ -26,7 +26,7 @@
   },
   "build": {
     "appId": "com.csp.gisdesktop",
-    "productName": "GIS Desktop",
+    "productName": "Capital GIS Solution",
     "directories": {
       "output": "dist"
     },
