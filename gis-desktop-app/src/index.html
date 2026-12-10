@@ -1,12 +1,14 @@
-﻿﻿﻿﻿﻿﻿﻿﻿<!DOCTYPE html>
+﻿﻿<!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8" />
-<title>Capital GIS Solution</title>
-<link rel="stylesheet" href="../node_modules/leaflet/dist/leaflet.css" />
-<link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css" />
-<link rel="stylesheet" href="styles.css" />
+  <meta charset="UTF-8" />
+  <title>Capital GIS Solution</title>
+  <link rel="stylesheet" href="../node_modules/leaflet/dist/leaflet.css" />
+  <link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
 
   <!-- mapex.ai-style background (login screen only) -->
@@ -21,7 +23,8 @@
   <!-- Login screen: city picker + credentials, shown until authenticated -->
   <div class="login-screen" id="loginScreen">
     <div class="login-card">
-      <div class="login-brand"><img src="logo/csp-logo.png" class="login-logo login-logo-csp" alt="CSP" /><span class="login-brand-tagline">Transforming Geospatial Data into Intelligence.</span></div>
+      <div class="login-brand"><img src="logo/csp-logo.png" class="login-logo login-logo-csp" alt="CSP" /><span
+          class="login-brand-tagline">Transforming Geospatial Data into Intelligence.</span></div>
 
       <label class="login-label" for="loginCity">City</label>
       <select class="login-input" id="loginCity">
@@ -42,264 +45,303 @@
 
   <div id="appShell" hidden>
 
-  <!-- Menu bar -->
-  <div class="menubar">
-    <div class="titlebar-icon"><img src="logo/logo.png" class="titlebar-logo" alt="Capital GIS Solution" /></div>
-    <div class="menu-item">Project</div>
-    <div class="menu-item">Edit</div>
-    <div class="menu-item">View</div>
-    <div class="menu-item">Layer</div>
-    <div class="menu-item menu-item-has-dropdown" id="menuSettings" onclick="toggleMenuDropdown('menuSettings')">Settings
-      <div class="menu-dropdown" id="menuSettingsDropdown" hidden>
-        <div class="menu-dropdown-item" onclick="openSettingsModal();event.stopPropagation()">
-          <span class="menu-item-label">Auto Merge Distance</span>
-          <span class="menu-item-shortcut">Ctrl+,</span>
-        </div>
-      </div>
-    </div>
-    <div class="menu-item menu-item-has-dropdown" id="menuImport" onclick="toggleMenuDropdown('menuImport')">Import
-      <div class="menu-dropdown" id="menuImportDropdown" hidden>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportVector').click();event.stopPropagation()">
-          <span class="menu-item-label">Vector Layer</span>
-        </div>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportRaster').click();event.stopPropagation()">
-          <span class="menu-item-label">Raster Layer</span>
-        </div>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportGeoPdf').click();event.stopPropagation()">
-          <span class="menu-item-label">GeoPDF Import</span>
-          <span class="menu-item-shortcut">Ctrl+Shift+P</span>
-        </div>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnGeorefImage').click();event.stopPropagation()">
-          <span class="menu-item-label">Georeference Image</span>
-          <span class="menu-item-shortcut">Ctrl+Shift+G</span>
-        </div>
-      </div>
-    </div>
-    <div class="menu-item menu-item-has-dropdown" id="menuExport" onclick="toggleMenuDropdown('menuExport')">Export
-      <div class="menu-dropdown" id="menuExportDropdown" hidden>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnExportVector').click();event.stopPropagation()">
-          <span class="menu-item-label">Vector Layer</span>
-        </div>
-        <div class="menu-dropdown-item" onclick="document.getElementById('btnExportRaster').click();event.stopPropagation()">
-          <span class="menu-item-label">Map as Raster (PNG)</span>
-        </div>
-      </div>
-    </div>
-    <div class="menu-item">Plugins</div>
-    <div class="menu-item">Vector</div>
-    <div class="menu-item">Raster</div>
-    <div class="menu-item">Database</div>
-    <div class="menu-item">Web</div>
-    <div class="menu-item">Help</div>
-    <div class="titlebar-title">GIS Desktop</div>
-  </div>
-
-  <!-- Toolbars -->
-  <div class="toolbar">
-    <button id="btnImportGeoPdf" hidden></button>
-    <button id="btnGeorefImage" hidden></button>
-    <button id="btnGeoreference" hidden></button>
-    <button id="btnImportVector" hidden></button>
-    <button id="btnImportRaster" hidden></button>
-    <button id="btnExportRaster" hidden></button>
-    <button id="btnExportVector" hidden></button>
-    <button class="tool-btn active" id="toolPan" data-tool="pan" title="Pan"><i class="bi bi-hand-index"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="toolMeasure" data-tool="measure" title="Measure distance (m): click points, double-click / right-click / Enter to finish, Backspace to undo, Esc to cancel"><i class="bi bi-rulers"></i></button>
-    <button class="tool-btn" id="btnClearMeasure" title="Clear all measurements" disabled><i class="bi bi-eraser"></i></button>
-    <button class="tool-btn" id="btnMeasureToPolygon" title="Convert measure lines to polygon â€” snaps connected endpoints and saves as a GIS feature" disabled><i class="bi bi-pentagon-fill"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="btnClearSelection" title="Clear Selection (Esc)"><i class="bi bi-x-square"></i></button>
-    <button class="tool-btn" id="btnDeleteSelected" title="Delete Selected Features"><i class="bi bi-trash"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="btnUndo" title="Undo (Ctrl+Z)" disabled><i class="bi bi-arrow-counterclockwise"></i></button>
-    <button class="tool-btn" id="btnRedo" title="Redo (Ctrl+Y)" disabled><i class="bi bi-arrow-clockwise"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="toolDrawPoint" data-draw="point" title="Draw Point"><i class="bi bi-geo-alt"></i></button>
-    <button class="tool-btn" id="toolDrawLine" data-draw="line" title="Draw Line"><i class="bi bi-slash-lg"></i></button>
-    <button class="tool-btn" id="toolDrawPolygon" data-draw="polygon" title="Draw Polygon"><i class="bi bi-pentagon"></i></button>
-    <button class="tool-btn" id="toolDrawRectangle" data-draw="rectangle" title="Draw Rectangle (click two opposite corners)"><i class="bi bi-square"></i></button>
-    <button class="tool-btn" id="toolSplitter" data-draw="splitter" title="Split Polygon: draw a 2-point line across a polygon to cut it in two"><i class="bi bi-layout-split"></i></button>
-    <button class="tool-btn" id="toolSmartSplit" data-draw="smart-split" title="Smart Draw: start on an existing polygon's edge, draw only the new sides, close back onto that polygon to add the new plot"><i class="bi bi-scissors"></i></button>
-    <button class="tool-btn" id="btnSnapToggle" title="Node Snap (S): when drawing, snap to nearest existing node within tolerance"><i class="bi bi-magnet-fill"></i></button>
-    <div class="toolbar-sep"></div>
-    <button class="tool-btn" id="btnEditMode" title="Edit Mode (E): show all node handles for every loaded feature"><i class="bi bi-vector-pen"></i></button>
-    <button class="tool-btn" id="btnGlobalSave" title="Save pending node changes" hidden style="background:#14532d;color:#86efac;border-color:#16a34a"><i class="bi bi-floppy"></i> <span id="globalSaveCount">0</span></button>
-    <button class="tool-btn" id="btnDrawComplete" title="Complete Drawing" hidden><i class="bi bi-check-lg"></i></button>
-    <button class="tool-btn" id="btnDrawCancel" title="Cancel Drawing" hidden><i class="bi bi-x-lg"></i></button>
-    <button class="tool-btn tool-btn-load" id="btnLoadFeatures" title="Load Survey Features (current map view) â€” Ctrl+L"><i class="bi bi-pin-map-fill"></i><span>Load Data</span><span class="tool-btn-shortcut">Ctrl+L</span></button>
-  </div>
-
-  <!-- Main body: left panels | map canvas | right panel -->
-  <div class="main-body">
-
-    <!-- Left dock: Browser + Layers -->
-    <div class="dock dock-left">
-      <div class="panel">
-        <div class="panel-header">Browser</div>
-        <div class="panel-content tree">
-          <div class="tree-item"><i class="bi bi-star"></i> Favorites</div>
-          <div class="tree-item"><i class="bi bi-folder2"></i> Project Home</div>
-          <div class="tree-item"><i class="bi bi-pc-display"></i> Home</div>
-          <div class="tree-item"><i class="bi bi-database"></i> PostGIS</div>
-          <div class="tree-item"><i class="bi bi-database"></i> Spatialite</div>
-          <div class="tree-item"><i class="bi bi-cloud"></i> WMS/WMTS</div>
-          <div class="tree-item"><i class="bi bi-cloud"></i> WFS/OGC API</div>
-          <div class="tree-item expandable" data-toggle="xyz-tiles">
-            <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-globe2"></i> XYZ Tiles
-          </div>
-          <div class="tree-children" id="xyz-tiles">
-            <div class="tree-item child" data-tile="osm"><i class="bi bi-map"></i> OpenStreetMap</div>
-            <div class="tree-item child" data-tile="satellite"><i class="bi bi-broadcast"></i> Satellite Map</div>
-          </div>
-          <div class="tree-item expandable" data-toggle="bg-layers">
-            <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-layers"></i> Background Layers
-          </div>
-          <div class="tree-children" id="bg-layers">
-            <div class="tree-item muted" id="bgLayersStatus">Sign in to loadâ€¦</div>
+    <!-- Menu bar -->
+    <div class="menubar">
+      <div class="titlebar-icon"><img src="logo/logo.png" class="titlebar-logo" alt="Capital GIS Solution" /></div>
+      <div class="menu-item">Project</div>
+      <div class="menu-item">Edit</div>
+      <div class="menu-item">View</div>
+      <div class="menu-item">Layer</div>
+      <div class="menu-item menu-item-has-dropdown" id="menuSettings" onclick="toggleMenuDropdown('menuSettings')">
+        Settings
+        <div class="menu-dropdown" id="menuSettingsDropdown" hidden>
+          <div class="menu-dropdown-item" onclick="openSettingsModal();event.stopPropagation()">
+            <span class="menu-item-label">Auto Merge Distance</span>
+            <span class="menu-item-shortcut">Ctrl+,</span>
           </div>
         </div>
       </div>
-
-      <div class="sash sash-h" data-target="prev" data-key="left-browser"></div>
-      <div class="panel panel-grow">
-        <div class="panel-header">
-          Layers
-          <span class="panel-actions"><i class="bi bi-plus-lg"></i> <i class="bi bi-gear"></i></span>
-        </div>
-        <div class="panel-content tree">
-          <div id="baseMapLayers"></div>
+      <div class="menu-item menu-item-has-dropdown" id="menuImport" onclick="toggleMenuDropdown('menuImport')">Import
+        <div class="menu-dropdown" id="menuImportDropdown" hidden>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnImportVector').click();event.stopPropagation()">
+            <span class="menu-item-label">Vector Layer</span>
+          </div>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnImportRaster').click();event.stopPropagation()">
+            <span class="menu-item-label">Raster Layer</span>
+          </div>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnImportGeoPdf').click();event.stopPropagation()">
+            <span class="menu-item-label">GeoPDF Import</span>
+            <span class="menu-item-shortcut">Ctrl+Shift+P</span>
+          </div>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnGeorefImage').click();event.stopPropagation()">
+            <span class="menu-item-label">Georeference Image</span>
+            <span class="menu-item-shortcut">Ctrl+Shift+G</span>
+          </div>
         </div>
       </div>
+      <div class="menu-item menu-item-has-dropdown" id="menuExport" onclick="toggleMenuDropdown('menuExport')">Export
+        <div class="menu-dropdown" id="menuExportDropdown" hidden>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnExportVector').click();event.stopPropagation()">
+            <span class="menu-item-label">Vector Layer</span>
+          </div>
+          <div class="menu-dropdown-item"
+            onclick="document.getElementById('btnExportRaster').click();event.stopPropagation()">
+            <span class="menu-item-label">Map as Raster (PNG)</span>
+          </div>
+        </div>
+      </div>
+      <div class="menu-item">Plugins</div>
+      <div class="menu-item">Vector</div>
+      <div class="menu-item">Raster</div>
+      <div class="menu-item">Database</div>
+      <div class="menu-item">Web</div>
+      <div class="menu-item">Help</div>
+      <div class="titlebar-title">GIS Desktop</div>
     </div>
 
-    <div class="sash sash-v" data-target="prev" data-key="dock-left"></div>
-
-    <!-- Center: map canvas -->
-    <div class="map-area">
-      <div class="map-canvas" id="mapCanvas"></div>
+    <!-- Toolbars -->
+    <div class="toolbar">
+      <button id="btnImportGeoPdf" hidden></button>
+      <button id="btnGeorefImage" hidden></button>
+      <button id="btnGeoreference" hidden></button>
+      <button id="btnImportVector" hidden></button>
+      <button id="btnImportRaster" hidden></button>
+      <button id="btnExportRaster" hidden></button>
+      <button id="btnExportVector" hidden></button>
+      <button class="tool-btn active" id="toolPan" data-tool="pan" title="Pan"><i class="bi bi-hand-index"></i></button>
+      <div class="toolbar-sep"></div>
+      <button class="tool-btn" id="toolMeasure" data-tool="measure"
+        title="Measure distance (m): click points, double-click / right-click / Enter to finish, Backspace to undo, Esc to cancel"><i
+          class="bi bi-rulers"></i></button>
+      <button class="tool-btn" id="btnClearMeasure" title="Clear all measurements" disabled><i
+          class="bi bi-eraser"></i></button>
+      <button class="tool-btn" id="btnMeasureToPolygon"
+        title="Convert measure lines to polygon â€” snaps connected endpoints and saves as a GIS feature" disabled><i
+          class="bi bi-pentagon-fill"></i></button>
+      <div class="toolbar-sep"></div>
+      <button class="tool-btn" id="btnClearSelection" title="Clear Selection (Esc)"><i
+          class="bi bi-x-square"></i></button>
+      <button class="tool-btn" id="btnDeleteSelected" title="Delete Selected Features"><i
+          class="bi bi-trash"></i></button>
+      <div class="toolbar-sep"></div>
+      <button class="tool-btn" id="btnUndo" title="Undo (Ctrl+Z)" disabled><i
+          class="bi bi-arrow-counterclockwise"></i></button>
+      <button class="tool-btn" id="btnRedo" title="Redo (Ctrl+Y)" disabled><i
+          class="bi bi-arrow-clockwise"></i></button>
+      <div class="toolbar-sep"></div>
+      <button class="tool-btn" id="toolDrawPoint" data-draw="point" title="Draw Point"><i
+          class="bi bi-geo-alt"></i></button>
+      <button class="tool-btn" id="toolDrawLine" data-draw="line" title="Draw Line"><i
+          class="bi bi-slash-lg"></i></button>
+      <button class="tool-btn" id="toolDrawPolygon" data-draw="polygon" title="Draw Polygon"><i
+          class="bi bi-pentagon"></i></button>
+      <button class="tool-btn" id="toolDrawRectangle" data-draw="rectangle"
+        title="Draw Rectangle (click two opposite corners)"><i class="bi bi-square"></i></button>
+      <button class="tool-btn" id="toolSplitter" data-draw="splitter"
+        title="Split Polygon: draw a 2-point line across a polygon to cut it in two"><i
+          class="bi bi-layout-split"></i></button>
+      <button class="tool-btn" id="toolSmartSplit" data-draw="smart-split"
+        title="Smart Draw: start on an existing polygon's edge, draw only the new sides, close back onto that polygon to add the new plot"><i
+          class="bi bi-scissors"></i></button>
+      <button class="tool-btn" id="btnSnapToggle"
+        title="Node Snap (S): when drawing, snap to nearest existing node within tolerance"><i
+          class="bi bi-magnet-fill"></i></button>
+      <div class="toolbar-sep"></div>
+      <button class="tool-btn" id="btnEditMode" title="Edit Mode (E): show all node handles for every loaded feature"><i
+          class="bi bi-vector-pen"></i></button>
+      <button class="tool-btn" id="btnGlobalSave" title="Save pending node changes" hidden
+        style="background:#14532d;color:#86efac;border-color:#16a34a"><i class="bi bi-floppy"></i> <span
+          id="globalSaveCount">0</span></button>
+      <button class="tool-btn" id="btnDrawComplete" title="Complete Drawing" hidden><i
+          class="bi bi-check-lg"></i></button>
+      <button class="tool-btn" id="btnDrawCancel" title="Cancel Drawing" hidden><i class="bi bi-x-lg"></i></button>
+      <button class="tool-btn tool-btn-load" id="btnLoadFeatures"
+        title="Load Survey Features (current map view) â€” Ctrl+L"><i class="bi bi-pin-map-fill"></i><span>Load
+          Data</span><span class="tool-btn-shortcut">Ctrl+L</span></button>
     </div>
 
-    <div class="sash sash-v" data-target="next" data-key="dock-right"></div>
+    <!-- Main body: left panels | map canvas | right panel -->
+    <div class="main-body">
 
-    <!-- Right dock: Properties / Layer styling / Feature details -->
-    <div class="dock dock-right">
-      <!-- Shown instead of "Layer Styling" whenever a survey/drawn feature
+      <!-- Left dock: Browser + Layers -->
+      <div class="dock dock-left">
+        <div class="panel">
+          <div class="panel-header">Browser</div>
+          <div class="panel-content tree">
+            <div class="tree-item"><i class="bi bi-star"></i> Favorites</div>
+            <div class="tree-item"><i class="bi bi-folder2"></i> Project Home</div>
+            <div class="tree-item"><i class="bi bi-pc-display"></i> Home</div>
+            <div class="tree-item"><i class="bi bi-database"></i> PostGIS</div>
+            <div class="tree-item"><i class="bi bi-database"></i> Spatialite</div>
+            <div class="tree-item"><i class="bi bi-cloud"></i> WMS/WMTS</div>
+            <div class="tree-item"><i class="bi bi-cloud"></i> WFS/OGC API</div>
+            <div class="tree-item expandable" data-toggle="xyz-tiles">
+              <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-globe2"></i> XYZ Tiles
+            </div>
+            <div class="tree-children" id="xyz-tiles">
+              <div class="tree-item child" data-tile="osm"><i class="bi bi-map"></i> OpenStreetMap</div>
+              <div class="tree-item child" data-tile="satellite"><i class="bi bi-broadcast"></i> Satellite Map</div>
+            </div>
+            <div class="tree-item expandable" data-toggle="bg-layers">
+              <i class="bi bi-chevron-right chevron"></i> <i class="bi bi-layers"></i> Background Layers
+            </div>
+            <div class="tree-children" id="bg-layers">
+              <div class="tree-item muted" id="bgLayersStatus">Sign in to loadâ€¦</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sash sash-h" data-target="prev" data-key="left-browser"></div>
+        <div class="panel panel-grow">
+          <div class="panel-header">
+            Layers
+            <span class="panel-actions"><i class="bi bi-plus-lg"></i> <i class="bi bi-gear"></i></span>
+          </div>
+          <div class="panel-content tree">
+            <div id="baseMapLayers"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sash sash-v" data-target="prev" data-key="dock-left"></div>
+
+      <!-- Center: map canvas -->
+      <div class="map-area">
+        <div class="map-canvas" id="mapCanvas"></div>
+      </div>
+
+      <div class="sash sash-v" data-target="next" data-key="dock-right"></div>
+
+      <!-- Right dock: Properties / Layer styling / Feature details -->
+      <div class="dock dock-right">
+        <!-- Shown instead of "Layer Styling" whenever a survey/drawn feature
            is selected â€” mirrors survey-admin-react's PropertyMapView
            "Property Details" slide-in panel. -->
-      <div class="panel panel-grow" id="featureDetailsPanel" hidden>
-        <div class="panel-header">
-          Property Details
-          <span class="panel-actions"><i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i></span>
+        <div class="panel panel-grow" id="featureDetailsPanel" hidden>
+          <div class="panel-header">
+            Property Details
+            <span class="panel-actions"><i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i></span>
+          </div>
+          <div class="panel-content" id="featureDetailsContent"></div>
         </div>
-        <div class="panel-content" id="featureDetailsContent"></div>
-      </div>
 
-      <!-- Load Features Inside Area modal (mirrors water-zone dialog) -->
-      <div id="loadInsideModal" class="modal-backdrop" hidden>
-        <div class="modal-box">
-          <div class="modal-title">Load Features Inside Area</div>
-          <div class="modal-desc" id="loadInsideDesc">Select question type(s) to load for features inside this area.</div>
-          <div class="modal-checklist" id="loadInsideChecklist"></div>
-          <div class="modal-footer">
-            <button class="btn-secondary" id="loadInsideCancel">Cancel</button>
-            <button class="btn-primary" id="loadInsideConfirm"><i class="bi bi-download"></i> Load</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel panel-grow" id="layerStylingPanel">
-        <div class="panel-header">Layer Styling</div>
-        <div class="panel-content">
-          <div class="field-row">
-            <label>Symbology</label>
-            <select><option>Single Symbol</option><option>Categorized</option><option>Graduated</option></select>
-          </div>
-          <div class="field-row">
-            <label>Fill color</label>
-            <input type="color" value="#3388ff" />
-          </div>
-          <div class="field-row">
-            <label>Opacity</label>
-            <input type="range" min="0" max="100" value="100" />
-          </div>
-          <div class="field-row">
-            <label>Line width</label>
-            <input type="number" value="0.5" step="0.1" />
+        <!-- Load Features Inside Area modal (mirrors water-zone dialog) -->
+        <div id="loadInsideModal" class="modal-backdrop" hidden>
+          <div class="modal-box">
+            <div class="modal-title">Load Features Inside Area</div>
+            <div class="modal-desc" id="loadInsideDesc">Select question type(s) to load for features inside this area.
+            </div>
+            <div class="modal-checklist" id="loadInsideChecklist"></div>
+            <div class="modal-footer">
+              <button class="btn-secondary" id="loadInsideCancel">Cancel</button>
+              <button class="btn-primary" id="loadInsideConfirm"><i class="bi bi-download"></i> Load</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="sash sash-h" data-target="next" data-key="right-properties"></div>
-      <div class="panel">
-        <div class="panel-header">Properties</div>
-        <div class="panel-content">
-          <div class="field-row"><label>CRS</label><span>EPSG:4326</span></div>
-          <div class="field-row"><label>Feature count</label><span>1,204</span></div>
-          <div class="field-row"><label>Geometry</label><span>Point</span></div>
+        <div class="panel panel-grow" id="layerStylingPanel">
+          <div class="panel-header">Layer Styling</div>
+          <div class="panel-content">
+            <div class="field-row">
+              <label>Symbology</label>
+              <select>
+                <option>Single Symbol</option>
+                <option>Categorized</option>
+                <option>Graduated</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label>Fill color</label>
+              <input type="color" value="#3388ff" />
+            </div>
+            <div class="field-row">
+              <label>Opacity</label>
+              <input type="range" min="0" max="100" value="100" />
+            </div>
+            <div class="field-row">
+              <label>Line width</label>
+              <input type="number" value="0.5" step="0.1" />
+            </div>
+          </div>
+        </div>
+
+        <div class="sash sash-h" data-target="next" data-key="right-properties"></div>
+        <div class="panel">
+          <div class="panel-header">Properties</div>
+          <div class="panel-content">
+            <div class="field-row"><label>CRS</label><span>EPSG:4326</span></div>
+            <div class="field-row"><label>Feature count</label><span>1,204</span></div>
+            <div class="field-row"><label>Geometry</label><span>Point</span></div>
+          </div>
         </div>
       </div>
     </div>
-  </div>
 
-  <!-- Status bar -->
-  <div class="statusbar">
-    <span class="status-item">Coordinate: 77.5946, 12.9716</span>
-    <span class="status-item">Scale: 1:5000</span>
-    <span class="status-item">EPSG:4326</span>
-    <span class="status-item" id="statusUser"></span>
-    <span class="status-item status-right"><a href="#" id="logoutLink">Sign out</a></span>
-  </div>
+    <!-- Status bar -->
+    <div class="statusbar">
+      <span class="status-item">Coordinate: 77.5946, 12.9716</span>
+      <span class="status-item">Scale: 1:5000</span>
+      <span class="status-item">EPSG:4326</span>
+      <span class="status-item" id="statusUser"></span>
+      <span class="status-item status-right"><a href="#" id="logoutLink">Sign out</a></span>
+    </div>
 
 
-  <!-- Smart Draw: closing the shape back onto the source polygon's
+    <!-- Smart Draw: closing the shape back onto the source polygon's
        boundary always yields two possible closed shapes (one on each side
        of what you drew) â€” ask which one is the plot you meant. -->
-  <div class="georef-modal" id="splitModal" hidden>
-    <div class="split-dialog">
-      <div class="georef-header">
-        <span><i class="bi bi-scissors"></i> Smart Draw</span>
-        <i class="bi bi-x-lg" id="splitModalClose" title="Cancel"></i>
-      </div>
-      <div class="split-body">
-        <p>The boundary you drew closes into two possible shapes, sharing the same sides along the existing polygon. Which one is your new plot?</p>
-        <label class="split-choice-row">
-          <input type="radio" name="splitChoice" value="0" checked />
-          <span class="split-swatch split-swatch-a"></span>
-          <span>Plot A â€” <span id="splitPctA"></span>% of the parcel</span>
-        </label>
-        <label class="split-choice-row">
-          <input type="radio" name="splitChoice" value="1" />
-          <span class="split-swatch split-swatch-b"></span>
-          <span>Plot B â€” <span id="splitPctB"></span>% of the parcel</span>
-        </label>
-        <p class="georef-hint">Both are highlighted on the map behind this dialog so you can see which is which. The existing polygon is not changed either way â€” this only adds the one you pick.</p>
-        <button class="login-submit" id="splitConfirm">Add Selected Plot to Map</button>
+    <div class="georef-modal" id="splitModal" hidden>
+      <div class="split-dialog">
+        <div class="georef-header">
+          <span><i class="bi bi-scissors"></i> Smart Draw</span>
+          <i class="bi bi-x-lg" id="splitModalClose" title="Cancel"></i>
+        </div>
+        <div class="split-body">
+          <p>The boundary you drew closes into two possible shapes, sharing the same sides along the existing polygon.
+            Which one is your new plot?</p>
+          <label class="split-choice-row">
+            <input type="radio" name="splitChoice" value="0" checked />
+            <span class="split-swatch split-swatch-a"></span>
+            <span>Plot A â€” <span id="splitPctA"></span>% of the parcel</span>
+          </label>
+          <label class="split-choice-row">
+            <input type="radio" name="splitChoice" value="1" />
+            <span class="split-swatch split-swatch-b"></span>
+            <span>Plot B â€” <span id="splitPctB"></span>% of the parcel</span>
+          </label>
+          <p class="georef-hint">Both are highlighted on the map behind this dialog so you can see which is which. The
+            existing polygon is not changed either way â€” this only adds the one you pick.</p>
+          <button class="login-submit" id="splitConfirm">Add Selected Plot to Map</button>
+        </div>
       </div>
     </div>
-  </div>
 
-  <!-- KML import: lines and polygons both come from the same KML
+    <!-- KML import: lines and polygons both come from the same KML
        <Polygon>/<LineString> geometry concept in a lot of source tools, so
        it's common to get e.g. parcel boundaries in as lines when you
        actually wanted closed polygons (or vice versa) — this lets you flip
        any convertible layer before it lands on the map, instead of
        re-importing after editing the source file. -->
-  <div class="georef-modal" id="kmlFeatureTypeModal" hidden>
-    <div class="split-dialog kml-feature-type-dialog">
-      <div class="georef-header">
-        <span><i class="bi bi-vector-pen"></i> Change Feature Type</span>
-        <i class="bi bi-x-lg" id="kmlFeatureTypeClose" title="Cancel import"></i>
-      </div>
-      <div class="split-body">
-        <p class="georef-hint">
-          This KML has layer(s) that can come in as either lines or polygons. Pick how each should be imported.
-        </p>
-        <div id="kmlFeatureTypeRows"></div>
-        <button class="login-submit" id="kmlFeatureTypeConfirm">Import</button>
+    <div class="georef-modal" id="kmlFeatureTypeModal" hidden>
+      <div class="split-dialog kml-feature-type-dialog">
+        <div class="georef-header">
+          <span><i class="bi bi-vector-pen"></i> Change Feature Type</span>
+          <i class="bi bi-x-lg" id="kmlFeatureTypeClose" title="Cancel import"></i>
+        </div>
+        <div class="split-body">
+          <p class="georef-hint">
+            This KML has layer(s) that can come in as either lines or polygons. Pick how each should be imported.
+          </p>
+          <div id="kmlFeatureTypeRows"></div>
+          <button class="login-submit" id="kmlFeatureTypeConfirm">Import</button>
+        </div>
       </div>
     </div>
-  </div>
 
   </div><!-- #appShell -->
 
@@ -316,26 +358,26 @@
     // ---- Keyboard Shortcut Configuration ----
     const SHORTCUT_DEFAULTS = {
       // Tools
-      editMode:      { label: 'Toggle Edit Mode',        category: 'Tools', key: 'e', ctrl: false, shift: false, alt: false },
-      snapToggle:    { label: 'Toggle Node Snap',         category: 'Tools', key: 's', ctrl: false, shift: false, alt: false },
+      editMode: { label: 'Toggle Edit Mode', category: 'Tools', key: 'e', ctrl: false, shift: false, alt: false },
+      snapToggle: { label: 'Toggle Node Snap', category: 'Tools', key: 's', ctrl: false, shift: false, alt: false },
       // Draw tools
-      drawPoint:     { label: 'Draw Point',               category: 'Draw',  key: '1', ctrl: false, shift: false, alt: false },
-      drawLine:      { label: 'Draw Line',                category: 'Draw',  key: '2', ctrl: false, shift: false, alt: false },
-      drawPolygon:   { label: 'Draw Polygon',             category: 'Draw',  key: '3', ctrl: false, shift: false, alt: false },
-      drawRectangle: { label: 'Draw Rectangle',           category: 'Draw',  key: '4', ctrl: false, shift: false, alt: false },
-      splitPolygon:  { label: 'Split Polygon',            category: 'Draw',  key: '5', ctrl: false, shift: false, alt: false },
+      drawPoint: { label: 'Draw Point', category: 'Draw', key: '1', ctrl: false, shift: false, alt: false },
+      drawLine: { label: 'Draw Line', category: 'Draw', key: '2', ctrl: false, shift: false, alt: false },
+      drawPolygon: { label: 'Draw Polygon', category: 'Draw', key: '3', ctrl: false, shift: false, alt: false },
+      drawRectangle: { label: 'Draw Rectangle', category: 'Draw', key: '4', ctrl: false, shift: false, alt: false },
+      splitPolygon: { label: 'Split Polygon', category: 'Draw', key: '5', ctrl: false, shift: false, alt: false },
       // Actions
-      undo:          { label: 'Undo',                     category: 'Actions', key: 'z', ctrl: true,  shift: false, alt: false },
-      redo:          { label: 'Redo',                     category: 'Actions', key: 'y', ctrl: true,  shift: false, alt: false },
-      loadData:      { label: 'Load Survey Features',     category: 'Actions', key: 'l', ctrl: true,  shift: false, alt: false },
-      openSettings:  { label: 'Open Settings',            category: 'Actions', key: ',', ctrl: true,  shift: false, alt: false },
-      geopdf:        { label: 'Import GeoPDF',            category: 'Actions', key: 'p', ctrl: true,  shift: true,  alt: false },
-      georef:        { label: 'Georeference Image',       category: 'Actions', key: 'g', ctrl: true,  shift: true,  alt: false },
+      undo: { label: 'Undo', category: 'Actions', key: 'z', ctrl: true, shift: false, alt: false },
+      redo: { label: 'Redo', category: 'Actions', key: 'y', ctrl: true, shift: false, alt: false },
+      loadData: { label: 'Load Survey Features', category: 'Actions', key: 'l', ctrl: true, shift: false, alt: false },
+      openSettings: { label: 'Open Settings', category: 'Actions', key: ',', ctrl: true, shift: false, alt: false },
+      geopdf: { label: 'Import GeoPDF', category: 'Actions', key: 'p', ctrl: true, shift: true, alt: false },
+      georef: { label: 'Georeference Image', category: 'Actions', key: 'g', ctrl: true, shift: true, alt: false },
     };
 
     function _loadShortcutConfig() {
       try { return Object.assign({}, SHORTCUT_DEFAULTS, JSON.parse(localStorage.getItem('gis_shortcuts') || '{}')); }
-      catch(err) { return Object.assign({}, SHORTCUT_DEFAULTS); }
+      catch (err) { return Object.assign({}, SHORTCUT_DEFAULTS); }
     }
     let _shortcuts = _loadShortcutConfig();
 
@@ -358,9 +400,9 @@
 
     function _shortcutLabel(s) {
       const parts = [];
-      if (s.ctrl)  parts.push('Ctrl');
+      if (s.ctrl) parts.push('Ctrl');
       if (s.shift) parts.push('Shift');
-      if (s.alt)   parts.push('Alt');
+      if (s.alt) parts.push('Alt');
       parts.push(s.key === ' ' ? 'Space' : s.key.length === 1 ? s.key.toUpperCase() : s.key);
       return parts.join('+');
     }
@@ -376,14 +418,14 @@
       const list = document.getElementById('shortcutsList');
       if (!list) return;
       // Update badge text from saved config and wire click handlers
-      list.querySelectorAll('.key-badge[data-sid]').forEach(function(badge) {
+      list.querySelectorAll('.key-badge[data-sid]').forEach(function (badge) {
         var id = badge.dataset.sid;
         var s = _shortcuts[id] || SHORTCUT_DEFAULTS[id];
         if (s) {
           badge.textContent = _shortcutLabel(s);
           badge.className = 'key-badge' + (_isDefaultShortcut(id) ? '' : ' modified');
         }
-        badge.onclick = function() {
+        badge.onclick = function () {
           // Cancel any previous recording
           if (_recordingId) {
             var prev = list.querySelector('.key-badge[data-sid="' + _recordingId + '"]');
@@ -396,7 +438,7 @@
       });
     }
 
-    document.addEventListener('keydown', function(e) {
+    document.addEventListener('keydown', function (e) {
       if (!_recordingId) return;
       e.preventDefault(); e.stopImmediatePropagation();
       var id = _recordingId; _recordingId = null;
@@ -533,7 +575,7 @@
       });
     }
 
-    window.alert = function(msg) {
+    window.alert = function (msg) {
       _openDialog({
         title: 'Notice',
         message: String(msg),
@@ -543,7 +585,7 @@
       });
     };
 
-    window.showConfirm = function(msg, { title = 'Confirm', danger = false } = {}) {
+    window.showConfirm = function (msg, { title = 'Confirm', danger = false } = {}) {
       return _openDialog({
         title,
         message: String(msg),
@@ -569,7 +611,7 @@
     });
 
     // Close dropdowns when clicking outside (use mousedown+capture so Leaflet map clicks don't swallow it)
-    document.addEventListener('mousedown', function(e) {
+    document.addEventListener('mousedown', function (e) {
       if (!e.target.closest('.menu-item-has-dropdown') && !e.target.closest('.menu-dropdown')) {
         document.querySelectorAll('.menu-dropdown').forEach(d => d.hidden = true);
         document.querySelectorAll('.menu-item-has-dropdown').forEach(m => m.classList.remove('open'));
@@ -611,7 +653,8 @@
     <div class="settings-modal">
       <div class="settings-modal-header">
         <span><i class="bi bi-gear-fill"></i> Settings</span>
-        <button class="settings-modal-close" id="settingsModalClose" onclick="document.getElementById('settingsModal').hidden=true"><i class="bi bi-x-lg"></i></button>
+        <button class="settings-modal-close" id="settingsModalClose"
+          onclick="document.getElementById('settingsModal').hidden=true"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="settings-modal-body">
         <div class="settings-section-title">Editing</div>
@@ -623,30 +666,46 @@
             onchange="localStorage.setItem('gis_autoMergeDist_in',this.value)">
           <span class="settings-unit">in</span>
         </div>
-        <div class="settings-hint">When dragging a node, it will snap to the nearest node within this distance. Set 0 to disable. (Sliver Polygon / joint fix)</div>
+        <div class="settings-hint">When dragging a node, it will snap to the nearest node within this distance. Set 0 to
+          disable. (Sliver Polygon / joint fix)</div>
         <div class="settings-divider"></div>
-        <div class="settings-section-title" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+        <div class="settings-section-title"
+          style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
           Keyboard Shortcuts
-          <button id="btnResetShortcuts" type="button" class="settings-reset-btn" title="Reset all shortcuts to defaults"><i class="bi bi-arrow-counterclockwise"></i> Reset All</button>
+          <button id="btnResetShortcuts" type="button" class="settings-reset-btn"
+            title="Reset all shortcuts to defaults"><i class="bi bi-arrow-counterclockwise"></i> Reset All</button>
         </div>
         <div class="shortcuts-hint">Click a key badge to record a new shortcut. Press Escape to cancel.</div>
         <div id="shortcutsList" class="shortcuts-list">
           <div class="shortcut-category">Tools</div>
-          <div class="shortcut-row"><span class="shortcut-label">Toggle Edit Mode</span><button type="button" class="key-badge" data-sid="editMode">E</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Toggle Node Snap</span><button type="button" class="key-badge" data-sid="snapToggle">S</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Toggle Edit Mode</span><button type="button"
+              class="key-badge" data-sid="editMode">E</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Toggle Node Snap</span><button type="button"
+              class="key-badge" data-sid="snapToggle">S</button></div>
           <div class="shortcut-category">Draw</div>
-          <div class="shortcut-row"><span class="shortcut-label">Draw Point</span><button type="button" class="key-badge" data-sid="drawPoint">1</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Draw Line</span><button type="button" class="key-badge" data-sid="drawLine">2</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Draw Polygon</span><button type="button" class="key-badge" data-sid="drawPolygon">3</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Draw Rectangle</span><button type="button" class="key-badge" data-sid="drawRectangle">4</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Split Polygon</span><button type="button" class="key-badge" data-sid="splitPolygon">5</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Draw Point</span><button type="button"
+              class="key-badge" data-sid="drawPoint">1</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Draw Line</span><button type="button" class="key-badge"
+              data-sid="drawLine">2</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Draw Polygon</span><button type="button"
+              class="key-badge" data-sid="drawPolygon">3</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Draw Rectangle</span><button type="button"
+              class="key-badge" data-sid="drawRectangle">4</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Split Polygon</span><button type="button"
+              class="key-badge" data-sid="splitPolygon">5</button></div>
           <div class="shortcut-category">Actions</div>
-          <div class="shortcut-row"><span class="shortcut-label">Undo</span><button type="button" class="key-badge" data-sid="undo">Ctrl+Z</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Redo</span><button type="button" class="key-badge" data-sid="redo">Ctrl+Y</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Load Survey Features</span><button type="button" class="key-badge" data-sid="loadData">Ctrl+L</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Open Settings</span><button type="button" class="key-badge" data-sid="openSettings">Ctrl+,</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Import GeoPDF</span><button type="button" class="key-badge" data-sid="geopdf">Ctrl+Shift+P</button></div>
-          <div class="shortcut-row"><span class="shortcut-label">Georeference Image</span><button type="button" class="key-badge" data-sid="georef">Ctrl+Shift+G</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Undo</span><button type="button" class="key-badge"
+              data-sid="undo">Ctrl+Z</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Redo</span><button type="button" class="key-badge"
+              data-sid="redo">Ctrl+Y</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Load Survey Features</span><button type="button"
+              class="key-badge" data-sid="loadData">Ctrl+L</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Open Settings</span><button type="button"
+              class="key-badge" data-sid="openSettings">Ctrl+,</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Import GeoPDF</span><button type="button"
+              class="key-badge" data-sid="geopdf">Ctrl+Shift+P</button></div>
+          <div class="shortcut-row"><span class="shortcut-label">Georeference Image</span><button type="button"
+              class="key-badge" data-sid="georef">Ctrl+Shift+G</button></div>
         </div>
       </div>
     </div>
@@ -923,9 +982,8 @@
             .map(
               (b) => `
             <label class="tree-item child bg-layer-row">
-              <input type="radio" name="bgBaseLayer" value="${b._id}" ${
-                String(b._id) === String(selectedBaseId) ? 'checked' : ''
-              } />
+              <input type="radio" name="bgBaseLayer" value="${b._id}" ${String(b._id) === String(selectedBaseId) ? 'checked' : ''
+                } />
               ${configLayerLabel(b, 'Base layer')}
             </label>`
             )
@@ -1250,14 +1308,14 @@
                   const attempts = [
                     () => authFetch(`/survey/deleteNode/${nodeId}`, { method: 'DELETE' }),
                     () => authFetch(`/survey/node/${nodeId}`, { method: 'DELETE' }),
-                    () => authFetch('/survey/deleteNode', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ nodeId }) }),
-                    () => authFetch('/survey/deleteNodes', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ nodeIds: [nodeId] }) }),
+                    () => authFetch('/survey/deleteNode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId }) }),
+                    () => authFetch('/survey/deleteNodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeIds: [nodeId] }) }),
                   ];
                   for (const attempt of attempts) {
                     try {
                       const r = await attempt();
                       if (r.ok) return; // success
-                    } catch (_) {}
+                    } catch (_) { }
                   }
                 };
                 await tryDelete(selfId);
@@ -1499,13 +1557,13 @@
         _pushHistory('Add node',
           async () => { // undo: remove new node from tag
             const idsWithout = tag._nodes.filter(n => n.id !== newNode.id).map(n => n.id);
-            const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: idsWithout }) });
+            const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gisTagId: tag._id, coordinates: idsWithout }) });
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             tag._nodes = tag._nodes.filter(n => n.id !== newNode.id);
             redrawFeatureWithNodes(tag); showNodeMarkers(tag); updateNodeSaveBadge();
           },
           async () => { // redo: re-insert
-            const r2 = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, newNodeId: newNode.id, afterNodeId }) });
+            const r2 = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gisTagId: tag._id, newNodeId: newNode.id, afterNodeId }) });
             if (!r2.ok) throw new Error(`HTTP ${r2.status}`);
             const reIdx = tag._nodes.findIndex(n => n.id === afterNodeId);
             tag._nodes.splice(reIdx >= 0 ? reIdx + 1 : tag._nodes.length, 0, newEntry);
@@ -1535,7 +1593,7 @@
       const menu = document.createElement('div');
       menu.className = 'node-ctx-menu';
       menu.style.left = mouseEvent.clientX + 'px';
-      menu.style.top  = mouseEvent.clientY + 'px';
+      menu.style.top = mouseEvent.clientY + 'px';
       menu.innerHTML = `<div class="node-ctx-item node-ctx-delete" data-node="${nodeId}"><i class="bi bi-trash3"></i> Delete Node</div>`;
       document.body.appendChild(menu);
       _nodeCtxMenu = menu;
@@ -1584,11 +1642,11 @@
             async () => { // undo: re-insert
               const insertAfter = afterNodeId || (tag._nodes.length > 0 ? tag._nodes[tag._nodes.length - 1].id : null);
               if (insertAfter) {
-                const r = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, newNodeId: deletedNode.id, afterNodeId: insertAfter }) });
+                const r = await authFetch('/survey/insertNodeIntoGISTag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gisTagId: tag._id, newNodeId: deletedNode.id, afterNodeId: insertAfter }) });
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
               } else {
                 const allIds = [...tag._nodes.map(n => n.id), deletedNode.id];
-                const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: allIds }) });
+                const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gisTagId: tag._id, coordinates: allIds }) });
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
               }
               tag._nodes.splice(deletedIdx, 0, deletedNode);
@@ -1596,7 +1654,7 @@
             },
             async () => { // redo: remove again
               const reRemainingIds = tag._nodes.filter(n => n.id !== nodeId).map(n => n.id);
-              const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ gisTagId: tag._id, coordinates: reRemainingIds }) });
+              const r = await authFetch('/survey/updateGISTagCoordinates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gisTagId: tag._id, coordinates: reRemainingIds }) });
               if (!r.ok) throw new Error(`HTTP ${r.status}`);
               tag._nodes = tag._nodes.filter(n => n.id !== nodeId);
               updatedNodes.delete(nodeId);
@@ -1686,9 +1744,8 @@
 
     function buildFeaturePopupHtml(tag) {
       const header = `<strong>${tag.gisName || tag.gisNumber || 'GIS Tag'}</strong>`;
-      const meta = `<div style="margin-top:2px;color:#9ca3af">GIS #: ${tag.gisNumber || 'â€”'}${
-        typeof tag.surveyCount === 'number' ? ` Â· Surveys: ${tag.surveyCount}` : ''
-      }</div>`;
+      const meta = `<div style="margin-top:2px;color:#9ca3af">GIS #: ${tag.gisNumber || 'â€”'}${typeof tag.surveyCount === 'number' ? ` Â· Surveys: ${tag.surveyCount}` : ''
+        }</div>`;
       const surveys = tag.surveys || [];
       if (surveys.length === 0) return `${header}${meta}<div style="margin-top:4px">No linked survey</div>`;
       const rows = surveys.map((s) => {
@@ -1769,20 +1826,20 @@
     function showFeatureDetailsPanel(tag, center) {
       console.log('[showFeatureDetailsPanel] called, tag:', tag && tag.gisNumber, 'center:', center);
       try {
-      document.getElementById('layerStylingPanel').hidden = true;
-      const panel = document.getElementById('featureDetailsPanel');
-      panel.hidden = false;
+        document.getElementById('layerStylingPanel').hidden = true;
+        const panel = document.getElementById('featureDetailsPanel');
+        panel.hidden = false;
 
-      const surveys = tag.surveys || [];
-      const surveyCards = surveys
-        .map((s, idx) => {
-          const ref = s.surveyRefId || s._id || 'â€”';
-          const status = (s.surveyInfo && s.surveyInfo.statusOfProperty && s.surveyInfo.statusOfProperty.inputValue) || 'â€”';
-          const occupier =
-            (s.surveyInfo && s.surveyInfo.occupierNameAsPerSurvey && s.surveyInfo.occupierNameAsPerSurvey.inputValue) || 'â€”';
-          const propertyType =
-            (s.surveyInfo && s.surveyInfo.propertyType1 && s.surveyInfo.propertyType1.inputValue) || 'â€”';
-          return `
+        const surveys = tag.surveys || [];
+        const surveyCards = surveys
+          .map((s, idx) => {
+            const ref = s.surveyRefId || s._id || 'â€”';
+            const status = (s.surveyInfo && s.surveyInfo.statusOfProperty && s.surveyInfo.statusOfProperty.inputValue) || 'â€”';
+            const occupier =
+              (s.surveyInfo && s.surveyInfo.occupierNameAsPerSurvey && s.surveyInfo.occupierNameAsPerSurvey.inputValue) || 'â€”';
+            const propertyType =
+              (s.surveyInfo && s.surveyInfo.propertyType1 && s.surveyInfo.propertyType1.inputValue) || 'â€”';
+            return `
             <div class="survey-card">
               <div class="survey-card-title">Survey ${idx + 1}</div>
               <div class="field-row"><label>Survey Ref</label><span>${ref}</span></div>
@@ -1790,34 +1847,33 @@
               <div class="field-row"><label>Occupier</label><span>${occupier}</span></div>
               <div class="field-row"><label>Property Type</label><span>${propertyType}</span></div>
             </div>`;
-        })
-        .join('');
+          })
+          .join('');
 
-      const geomType = tag.location && tag.location.type;
-      console.log('[FeatureDetails] tag geomType:', geomType, 'gisNumber:', tag.gisNumber);
-      // Show "Load Inside" for LineString (water zone boundary) and Polygon
-      const canLoadInside = geomType === 'LineString' || geomType === 'Polygon';
-      document.getElementById('featureDetailsContent').innerHTML = `
+        const geomType = tag.location && tag.location.type;
+        console.log('[FeatureDetails] tag geomType:', geomType, 'gisNumber:', tag.gisNumber);
+        // Show "Load Inside" for LineString (water zone boundary) and Polygon
+        const canLoadInside = geomType === 'LineString' || geomType === 'Polygon';
+        document.getElementById('featureDetailsContent').innerHTML = `
         <div class="panel-section-title">Basic Information</div>
         <div class="field-row"><label>GIS Number</label><span>${tag.gisNumber || 'â€”'}</span></div>
         <div class="field-row"><label>Type</label><span>${geomType || 'â€”'}</span></div>
         <div class="field-row"><label>Location</label><span>${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}</span></div>
-        ${
-          surveys.length > 0
+        ${surveys.length > 0
             ? `<div class="panel-section-title">Survey Information</div>${surveyCards}`
             : '<div class="panel-section-title">Survey Information</div><div class="tree-item muted">No linked survey</div>'
-        }
+          }
         <button class="load-inside-btn" id="btnLoadInsideArea" ${canLoadInside ? '' : 'disabled style="opacity:.4;cursor:not-allowed"'}><i class="bi bi-download"></i> Load Features Inside This Area</button>
         <button class="save-nodes-btn" id="btnSaveNodes" disabled style="opacity:.5"><i class="bi bi-floppy"></i> Save Changes</button>
         <button class="delete-feature-btn" id="btnDeleteFeature"><i class="bi bi-trash3"></i> Delete Feature</button>
       `;
-      document.getElementById('btnLoadInsideArea').addEventListener('click', () => {
-        if (canLoadInside) openLoadInsideDialog(tag);
-        else alert('Select a LineString or Polygon feature to load features inside its area.');
-      });
-      document.getElementById('btnSaveNodes').addEventListener('click', saveNodeChanges);
-      document.getElementById('btnDeleteFeature').addEventListener('click', () => deleteFeature(tag));
-      updateNodeSaveBadge();
+        document.getElementById('btnLoadInsideArea').addEventListener('click', () => {
+          if (canLoadInside) openLoadInsideDialog(tag);
+          else alert('Select a LineString or Polygon feature to load features inside its area.');
+        });
+        document.getElementById('btnSaveNodes').addEventListener('click', saveNodeChanges);
+        document.getElementById('btnDeleteFeature').addEventListener('click', () => deleteFeature(tag));
+        updateNodeSaveBadge();
       } catch (err) {
         console.error('[showFeatureDetailsPanel] error:', err);
         // Still show the panel even if content rendering failed
@@ -2778,10 +2834,12 @@
         }
         window.showResultToast(
           `${totalFeatures} feature${totalFeatures === 1 ? '' : 's'} imported successfully` +
-            (entries.length > 1 ? ` across ${entries.length} layers.` : '.')
+          (entries.length > 1 ? ` across ${entries.length} layers.` : '.')
         );
         return entries;
       }
+
+      debugger;
 
       // KML: save each feature to the backend as a real GIS tag — the same
       // POST /survey/createPolygon call and the same "Survey Features"
@@ -2800,7 +2858,14 @@
       // current map view already covers them — getFeatures (inside
       // loadSurveyFeatures) only returns what's inside the current
       // viewport. Frame them first using their own coordinates.
-      const boundsLayer = L.geoJSON({ type: 'FeatureCollection', features });
+      const clean = features.filter(f =>
+        f && f.geometry &&
+        (f.geometry.type === 'GeometryCollection' || Array.isArray(f.geometry.coordinates))
+      );
+
+      console.log(`skipped ${features.length - clean.length} invalid features`);
+
+      const boundsLayer = L.geoJSON({ type: 'FeatureCollection', features: clean });
       if (boundsLayer.getBounds().isValid()) map.fitBounds(boundsLayer.getBounds());
 
       window.showLoader(`Saving ${features.length} feature(s) to serverâ€¦`);
@@ -2830,7 +2895,7 @@
 
       window.showResultToast(
         `${created} of ${created + failed} feature${created + failed === 1 ? '' : 's'} imported successfully` +
-          (failed > 0 ? ` (${failed} failed — see console).` : '.'),
+        (failed > 0 ? ` (${failed} failed — see console).` : '.'),
         { isError: failed > 0 }
       );
     }
@@ -2955,9 +3020,9 @@
 
       const confirmed = confirm(
         `Push ${payloads.length} feature(s) from "${entry.label}" to the server as real GIS tags?\n\n` +
-          'This creates permanent database records (Nodes + GISTags), unlike just importing the file locally. ' +
-          'Each tag can still be deleted individually afterward from its Property Details panel.\n\n' +
-          'Note: multi-part geometries become one tag per part, and polygon holes are dropped.'
+        'This creates permanent database records (Nodes + GISTags), unlike just importing the file locally. ' +
+        'Each tag can still be deleted individually afterward from its Property Details panel.\n\n' +
+        'Note: multi-part geometries become one tag per part, and polygon holes are dropped.'
       );
       if (!confirmed) return;
 
@@ -2984,7 +3049,7 @@
         await loadSurveyFeatures();
         window.showResultToast(
           `${created} of ${payloads.length} feature${payloads.length === 1 ? '' : 's'} pushed successfully` +
-            (failed > 0 ? ` (${failed} failed — see console).` : '.'),
+          (failed > 0 ? ` (${failed} failed — see console).` : '.'),
           { isError: failed > 0 }
         );
       } finally {
@@ -3120,17 +3185,28 @@
       const active = document.activeElement;
       const inInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
       if (inInput) return;
-      if (matchesShortcut(e, 'undo')) { e.preventDefault(); if (e.shiftKey) redoEdit(); else undoEdit();
-      } else if (matchesShortcut(e, 'redo')) { e.preventDefault(); redoEdit();
-      } else if (matchesShortcut(e, 'openSettings')) { e.preventDefault(); openSettingsModal();
-      } else if (matchesShortcut(e, 'geopdf')) { e.preventDefault(); document.getElementById('btnImportGeoPdf').click();
-      } else if (matchesShortcut(e, 'georef')) { e.preventDefault(); document.getElementById('btnGeorefImage').click();
-      } else if (matchesShortcut(e, 'loadData')) { e.preventDefault(); document.getElementById('btnLoadFeatures').click();
-      } else if (!drawMode && matchesShortcut(e, 'drawPoint')) { e.preventDefault(); document.getElementById('toolDrawPoint').click();
-      } else if (!drawMode && matchesShortcut(e, 'drawLine')) { e.preventDefault(); document.getElementById('toolDrawLine').click();
-      } else if (!drawMode && matchesShortcut(e, 'drawPolygon')) { e.preventDefault(); document.getElementById('toolDrawPolygon').click();
-      } else if (!drawMode && matchesShortcut(e, 'drawRectangle')) { e.preventDefault(); document.getElementById('toolDrawRectangle').click();
-      } else if (!drawMode && matchesShortcut(e, 'splitPolygon')) { e.preventDefault(); document.getElementById('toolSplitter').click();
+      if (matchesShortcut(e, 'undo')) {
+        e.preventDefault(); if (e.shiftKey) redoEdit(); else undoEdit();
+      } else if (matchesShortcut(e, 'redo')) {
+        e.preventDefault(); redoEdit();
+      } else if (matchesShortcut(e, 'openSettings')) {
+        e.preventDefault(); openSettingsModal();
+      } else if (matchesShortcut(e, 'geopdf')) {
+        e.preventDefault(); document.getElementById('btnImportGeoPdf').click();
+      } else if (matchesShortcut(e, 'georef')) {
+        e.preventDefault(); document.getElementById('btnGeorefImage').click();
+      } else if (matchesShortcut(e, 'loadData')) {
+        e.preventDefault(); document.getElementById('btnLoadFeatures').click();
+      } else if (!drawMode && matchesShortcut(e, 'drawPoint')) {
+        e.preventDefault(); document.getElementById('toolDrawPoint').click();
+      } else if (!drawMode && matchesShortcut(e, 'drawLine')) {
+        e.preventDefault(); document.getElementById('toolDrawLine').click();
+      } else if (!drawMode && matchesShortcut(e, 'drawPolygon')) {
+        e.preventDefault(); document.getElementById('toolDrawPolygon').click();
+      } else if (!drawMode && matchesShortcut(e, 'drawRectangle')) {
+        e.preventDefault(); document.getElementById('toolDrawRectangle').click();
+      } else if (!drawMode && matchesShortcut(e, 'splitPolygon')) {
+        e.preventDefault(); document.getElementById('toolSplitter').click();
       }
     });
 
@@ -4600,12 +4676,13 @@
 
   <!-- ===== Branding version ===== -->
   <script>
-  if (window.gisAPI && window.gisAPI.getAppVersion) {
-    window.gisAPI.getAppVersion().then(v => {
-      const el = document.getElementById('earthBrandingVer');
-      if (el) el.textContent = 'v' + v;
-    });
-  }
+    if (window.gisAPI && window.gisAPI.getAppVersion) {
+      window.gisAPI.getAppVersion().then(v => {
+        const el = document.getElementById('earthBrandingVer');
+        if (el) el.textContent = 'v' + v;
+      });
+    }
   </script>
 </body>
+
 </html>
