@@ -176,6 +176,113 @@
   background: #3b82f6;
 }
 
+/* Import Survey Hierarchy modal */
+.hierarchy-dialog {
+  width: min(560px, 92vw);
+  max-height: 88vh;
+  background: #313131;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hierarchy-body {
+  padding: 14px 16px;
+  color: #ddd;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.hierarchy-body code {
+  background: #1f1f1f;
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #9ad1ff;
+}
+.hierarchy-row {
+  border: 1px solid #4a4a4a;
+  border-radius: 4px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hierarchy-row-title {
+  font-weight: 600;
+  color: #fff;
+}
+.hierarchy-row-count {
+  font-weight: 400;
+  color: #999;
+}
+.hierarchy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+.hierarchy-field span {
+  color: #999;
+  font-size: 11px;
+}
+.hierarchy-color-row {
+  display: flex;
+  gap: 10px;
+}
+.hierarchy-color-row input[type="color"] {
+  width: 100%;
+  height: 28px;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  background: #2d2d2d;
+  padding: 2px;
+}
+.hierarchy-color-row input[type="color"]:disabled {
+  opacity: 0.35;
+}
+.hierarchy-none-toggle {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 4px;
+  color: #999;
+  font-size: 11px;
+  cursor: pointer;
+  margin-top: 2px;
+}
+.hierarchy-none-toggle input[type="checkbox"] {
+  margin: 0;
+}
+.hierarchy-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ccc;
+}
+.hierarchy-status.status-error {
+  color: #ff6b6b;
+}
+.hierarchy-spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 2px solid #4a4a4a;
+  border-top-color: #00e5ff;
+  border-radius: 50%;
+  animation: hierarchy-spin 0.7s linear infinite;
+}
+@keyframes hierarchy-spin {
+  to { transform: rotate(360deg); }
+}
+.login-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* An ID selector (#appShell) normally beats the browser's default
    `[hidden] { display: none }` rule on specificity alone, which let the
    "hidden" app shell keep rendering (flex) underneath the login screen.
@@ -241,6 +348,12 @@
 .login-submit:disabled {
   background: #0d6efd55;
   cursor: not-allowed;
+}
+#importHierarchyConfirmLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 .login-submit:not(:disabled):hover {
   background: #0b5ed7;
@@ -500,6 +613,27 @@ html, body {
   color: #777;
   font-size: 11px;
 }
+
+/* Opacity slider shown under a raster/image layer row (plain raster
+   imports and georeferenced reference images alike) — lets it be faded
+   down to use as a drawing reference without hiding it outright. */
+.layer-opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 6px 28px;
+  color: #999;
+  font-size: 10px;
+}
+.layer-opacity-row input[type="range"] {
+  flex: 1;
+  accent-color: #00e5ff;
+}
+.layer-opacity-value {
+  width: 32px;
+  text-align: right;
+  flex-shrink: 0;
+}
 .tree-item.layer.dragging {
   opacity: 0.4;
 }
@@ -585,6 +719,126 @@ html, body {
   width: 100%;
   height: 100%;
   background-color: #202830;
+}
+
+/* Floats over the map canvas (not a separate window) during rubber-sheet
+   georeferencing — only covers its own box, so the map underneath (and the
+   draggable control-point pins on it) stays fully interactive. */
+.georef-panel {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 300px;
+  max-height: calc(100% - 20px);
+  background: #313131;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 1200; /* above Leaflet's own panes/controls */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.georef-panel-header {
+  background: #2d2d2d;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 8px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  color: #ddd;
+}
+.georef-panel-header .bi-x-lg {
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.georef-panel-header .bi-x-lg:hover {
+  background: #4a4a4a;
+  border-radius: 3px;
+}
+.georef-panel-body {
+  padding: 10px;
+  color: #ddd;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.georef-crs-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #4a4a4a;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #ddd;
+  user-select: none;
+}
+.georef-crs-toggle:has(input:checked) {
+  background: #0d6efd33;
+  border-color: #0d6efd;
+}
+.georef-crs-toggle input {
+  margin: 0;
+}
+.gcp-marker-icon.georef-handle {
+  background: #fff;
+  color: #0a2a2e;
+  border-color: #0d6efd;
+  cursor: grab;
+}
+.georef-gcp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.georef-gcp-table th {
+  text-align: left;
+  color: #999;
+  border-bottom: 1px solid #4a4a4a;
+  padding: 3px 4px;
+}
+.georef-gcp-table td {
+  padding: 3px 4px;
+  border-bottom: 1px solid #ffffff0d;
+}
+.georef-gcp-lock-btn, .georef-gcp-remove-btn {
+  background: transparent;
+  border: none;
+  color: #ccc;
+  cursor: pointer;
+  padding: 1px 4px;
+}
+.georef-gcp-lock-btn.locked {
+  color: #fdd835;
+}
+.georef-gcp-lock-btn:hover, .georef-gcp-remove-btn:hover {
+  background: #4a4a4a;
+  border-radius: 2px;
+}
+.gcp-marker-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #00e5ff;
+  border: 2px solid #0a2a2e;
+  color: #0a2a2e;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gcp-marker-icon.locked {
+  background: #fdd835;
+}
+.georef-panel .error {
+  color: #ff6b6b;
+  font-size: 11px;
 }
 
 /* Status bar */

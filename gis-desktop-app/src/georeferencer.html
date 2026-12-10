@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <title>Georeferencer</title>
+<link rel="stylesheet" href="../node_modules/leaflet/dist/leaflet.css" />
 <link rel="stylesheet" href="../node_modules/bootstrap-icons/font/bootstrap-icons.min.css" />
 <style>
   * { box-sizing: border-box; }
@@ -55,18 +56,24 @@
     display: flex;
     min-height: 0;
   }
-  .canvas-wrap {
-    flex: 1;
+
+  /* Left: the raw source image — click it to drop the NEXT control point's
+     pixel anchor. This panel never moves/warps; it's just "which pixel". */
+  .source-panel {
+    width: 260px;
+    flex-shrink: 0;
     background: #1f1f1f;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    border-right: 1px solid #1a1a1a;
     overflow: auto;
-    padding: 16px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   .no-image {
     color: #888;
     font-style: italic;
+    padding: 20px 0;
   }
   .image-container {
     position: relative;
@@ -75,30 +82,42 @@
   }
   .image-container img {
     max-width: 100%;
-    max-height: 80vh;
     cursor: crosshair;
     display: block;
   }
   .marker {
     position: absolute;
-    width: 18px;
-    height: 18px;
-    margin-left: -9px;
-    margin-top: -9px;
+    width: 16px;
+    height: 16px;
+    margin-left: -8px;
+    margin-top: -8px;
     border-radius: 50%;
     background: #00e5ff;
     border: 2px solid #0a2a2e;
     color: #0a2a2e;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
   }
-  .marker.pending {
-    background: #fdd835;
+
+  /* Center: the real map — drag each control point here to where it
+     actually belongs; the image warps live to match (the "rubber" effect). */
+  .map-panel {
+    flex: 1;
+    position: relative;
+    min-width: 0;
   }
+  #theMap {
+    position: absolute;
+    inset: 0;
+  }
+  .rubbersheet-canvas {
+    z-index: 450; /* above tiles, below Leaflet's marker pane */
+  }
+
   .sidebar {
     width: 320px;
     flex-shrink: 0;
@@ -113,44 +132,6 @@
   .hint {
     color: #999;
     font-size: 11px;
-  }
-  .pending-form {
-    background: #313131;
-    border: 1px solid #fdd835;
-    border-radius: 4px;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .pending-form-title {
-    font-weight: 600;
-    color: #fdd835;
-  }
-  .field-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-  }
-  .field-row label {
-    color: #bbb;
-  }
-  input, select {
-    background: #2d2d2d;
-    color: #ddd;
-    border: 1px solid #4a4a4a;
-    border-radius: 2px;
-    padding: 4px 6px;
-    font-size: 12px;
-  }
-  input[type="text"], input[type="number"] {
-    width: 130px;
-  }
-  .pending-form-actions {
-    display: flex;
-    gap: 6px;
-    justify-content: flex-end;
   }
   table {
     width: 100%;
@@ -167,20 +148,57 @@
     padding: 3px 4px;
     border-bottom: 1px solid #ffffff0d;
   }
-  .remove-btn {
+  .remove-btn, .lock-btn {
     background: transparent;
     border: none;
     color: #ccc;
     cursor: pointer;
     padding: 1px 4px;
   }
-  .remove-btn:hover {
+  .lock-btn.locked {
+    color: #fdd835;
+  }
+  .remove-btn:hover, .lock-btn:hover {
     background: #4a4a4a;
     border-radius: 2px;
+  }
+  .field-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .field-row label {
+    color: #bbb;
+  }
+  select {
+    background: #2d2d2d;
+    color: #ddd;
+    border: 1px solid #4a4a4a;
+    border-radius: 2px;
+    padding: 4px 6px;
+    font-size: 12px;
   }
   .error {
     color: #ff6b6b;
     font-size: 11px;
+  }
+  .gcp-marker-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #00e5ff;
+    border: 2px solid #0a2a2e;
+    color: #0a2a2e;
+    font-size: 10px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gcp-marker-icon.locked {
+    background: #fdd835;
+    cursor: default;
   }
   [hidden] { display: none !important; }
 </style>
@@ -189,47 +207,38 @@
 
   <div class="toolbar">
     <button class="btn" id="btnOpenImage"><i class="bi bi-folder2-open"></i> Open Image…</button>
-    <span class="hint">Click a point on the image, then fill in its real-world coordinates. At least 3 points are required.</span>
+    <span class="hint">
+      1. Click a point on the image (left). 2. Drag its pin (center map) to where that point really is — the image
+      rubber-sheets live to match. Lock a pin to stretch/rotate the rest around it. At least 3 points are required.
+    </span>
   </div>
 
   <div class="body">
-    <div class="canvas-wrap">
+    <div class="source-panel">
       <div class="no-image" id="noImage">Click "Open Image…" to begin.</div>
       <div class="image-container" id="imageContainer" hidden>
         <img id="theImage" alt="Image being georeferenced" />
-        <div id="markers"></div>
+        <div id="pixelMarkers"></div>
       </div>
     </div>
 
-    <div class="sidebar">
-      <div class="pending-form" id="pendingForm" hidden>
-        <div class="pending-form-title">New point — pixel (<span id="pendingPixel"></span>)</div>
-        <div class="field-row">
-          <label for="pendingLat">Latitude</label>
-          <input type="text" id="pendingLat" placeholder="e.g. 23.21560" />
-        </div>
-        <div class="field-row">
-          <label for="pendingLon">Longitude</label>
-          <input type="text" id="pendingLon" placeholder="e.g. 72.63690" />
-        </div>
-        <div class="pending-form-actions">
-          <button class="btn btn-secondary" id="pendingCancel">Cancel</button>
-          <button class="btn" id="pendingAdd">Add Point</button>
-        </div>
-      </div>
+    <div class="map-panel">
+      <div id="theMap"></div>
+    </div>
 
+    <div class="sidebar">
       <table>
-        <thead><tr><th>#</th><th>Pixel</th><th>Lat, Lon</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Lat, Lon</th><th></th><th></th></tr></thead>
         <tbody id="gcpBody"></tbody>
       </table>
 
       <div class="field-row">
         <label for="orderSelect">Transform</label>
         <select id="orderSelect">
+          <option value="0" selected>Rubber sheet (thin plate spline)</option>
           <option value="1">Affine (order 1)</option>
           <option value="2">Polynomial (order 2)</option>
           <option value="3">Polynomial (order 3)</option>
-          <option value="0">Thin plate spline</option>
         </select>
       </div>
 
@@ -239,17 +248,203 @@
     </div>
   </div>
 
+  <script src="../node_modules/leaflet/dist/leaflet.js"></script>
   <script>
+    // ---------- Thin Plate Spline: exact-interpolation warp from pixel
+    // coordinates to lat/lng, fit through every current control point.
+    // Re-fit on every drag, so moving one point reshapes the whole image
+    // smoothly while every OTHER point's lat/lng stays exactly where it is
+    // — that's what makes "lock a point, drag another" read as a natural
+    // stretch/rotate around the locked point(s), with no special-cased
+    // lock math needed: a locked point simply never gets dragged, and TPS's
+    // own exact-interpolation property keeps it fixed regardless of what
+    // else moves. Same classic formulation GDAL's own `-tps` warp uses
+    // (gis_io_bridge.py's cmd_georeference_image passes order 0 -> tps=True
+    // straight through to gdal.Warp), so the live preview and the final
+    // exported GeoTIFF agree.
+    function tpsKernel(r2) {
+      return r2 <= 0 ? 0 : r2 * Math.log(r2);
+    }
+
+    function solveLinearSystem(A, b) {
+      const n = A.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < n; col++) {
+        let pivot = col;
+        for (let r = col + 1; r < n; r++) {
+          if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+        }
+        [M[col], M[pivot]] = [M[pivot], M[col]];
+        const pv = M[col][col];
+        if (Math.abs(pv) < 1e-12) continue; // degenerate (e.g. collinear points) — best effort
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const factor = M[r][col] / pv;
+          for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
+        }
+      }
+      return M.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
+    }
+
+    // points: [{x, y, lat, lon}] in source-image pixel coordinates
+    function buildTps(points) {
+      const k = points.length;
+      const K = points.map((pi) =>
+        points.map((pj) => tpsKernel((pi.x - pj.x) ** 2 + (pi.y - pj.y) ** 2)).concat([1, pi.x, pi.y])
+      );
+      const zerosRow = () => new Array(k).fill(0).concat([0, 0, 0]);
+      const row1 = zerosRow();
+      const rowx = points.map((p) => p.x).concat([0, 0, 0]);
+      const rowy = points.map((p) => p.y).concat([0, 0, 0]);
+      const A = [...K, row1, rowx, rowy];
+      const bLat = points.map((p) => p.lat).concat([0, 0, 0]);
+      const bLon = points.map((p) => p.lon).concat([0, 0, 0]);
+      return { points, wLat: solveLinearSystem(A, bLat), wLon: solveLinearSystem(A, bLon) };
+    }
+
+    function tpsEval(tps, x, y) {
+      const { points, wLat, wLon } = tps;
+      const k = points.length;
+      let lat = wLat[k] + wLat[k + 1] * x + wLat[k + 2] * y;
+      let lon = wLon[k] + wLon[k + 1] * x + wLon[k + 2] * y;
+      for (let i = 0; i < k; i++) {
+        const u = tpsKernel((x - points[i].x) ** 2 + (y - points[i].y) ** 2);
+        lat += wLat[i] * u;
+        lon += wLon[i] * u;
+      }
+      return { lat, lon };
+    }
+
+    // ---------- Affine-texture-mapped triangle: draws the portion of `img`
+    // inside the source triangle `s0,s1,s2`, warped into the destination
+    // triangle `d0,d1,d2`. Standard technique for rendering a piecewise
+    // (triangle-mesh-approximated) non-linear warp on a 2D canvas. ----------
+    function drawTriangle(ctx, img, s0, s1, s2, d0, d1, d2) {
+      const denom = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
+      if (Math.abs(denom) < 1e-9) return;
+      const a = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / denom;
+      const b = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / denom;
+      const c = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / denom;
+      const d = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / denom;
+      const e = (d0.x * (s1.x * s2.y - s2.x * s1.y) + d1.x * (s2.x * s0.y - s0.x * s2.y) + d2.x * (s0.x * s1.y - s1.x * s0.y)) / denom;
+      const f = (d0.y * (s1.x * s2.y - s2.x * s1.y) + d1.y * (s2.x * s0.y - s0.x * s2.y) + d2.y * (s0.x * s1.y - s1.x * s0.y)) / denom;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(d0.x, d0.y);
+      ctx.lineTo(d1.x, d1.y);
+      ctx.lineTo(d2.x, d2.y);
+      ctx.closePath();
+      ctx.clip();
+      ctx.transform(a, b, c, d, e, f);
+      ctx.drawImage(img, 0, 0);
+      ctx.restore();
+    }
+
+    // Leaflet layer that draws the source image live-warped onto the map,
+    // re-projecting a pixel-space grid through the current TPS fit on every
+    // redraw. GRID resolution is a smoothness/perf tradeoff — 20x20 is fine
+    // for interactive dragging of typical scan/photo sizes.
+    const GRID = 20;
+    const RubberSheetLayer = L.Layer.extend({
+      initialize(img, imageSize) {
+        this._img = img;
+        this._imageSize = imageSize;
+        this._tps = null;
+      },
+      setTps(tps) {
+        this._tps = tps;
+        if (this._map) this._draw();
+      },
+      onAdd(map) {
+        this._map = map;
+        this._canvas = L.DomUtil.create('canvas', 'rubbersheet-canvas', map.getPanes().overlayPane);
+        this._canvas.style.position = 'absolute';
+        this._onReset = () => this._reset();
+        map.on('moveend zoomend resize', this._onReset);
+        this._reset();
+      },
+      onRemove(map) {
+        L.DomUtil.remove(this._canvas);
+        map.off('moveend zoomend resize', this._onReset);
+      },
+      _reset() {
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+        this._draw();
+      },
+      _draw() {
+        const ctx = this._canvas.getContext('2d');
+        ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+        if (!this._tps || !this._img.complete) return;
+        const map = this._map;
+        const { width, height } = this._imageSize;
+        const grid = [];
+        for (let gy = 0; gy <= GRID; gy++) {
+          const row = [];
+          for (let gx = 0; gx <= GRID; gx++) {
+            const sx = (gx / GRID) * width;
+            const sy = (gy / GRID) * height;
+            const { lat, lon } = tpsEval(this._tps, sx, sy);
+            const pt = map.latLngToContainerPoint([lat, lon]);
+            row.push({ sx, sy, x: pt.x, y: pt.y });
+          }
+          grid.push(row);
+        }
+        for (let gy = 0; gy < GRID; gy++) {
+          for (let gx = 0; gx < GRID; gx++) {
+            const p00 = grid[gy][gx], p10 = grid[gy][gx + 1], p01 = grid[gy + 1][gx], p11 = grid[gy + 1][gx + 1];
+            drawTriangle(
+              ctx, this._img,
+              { x: p00.sx, y: p00.sy }, { x: p10.sx, y: p10.sy }, { x: p01.sx, y: p01.sy },
+              p00, p10, p01
+            );
+            drawTriangle(
+              ctx, this._img,
+              { x: p10.sx, y: p10.sy }, { x: p11.sx, y: p11.sy }, { x: p01.sx, y: p01.sy },
+              p10, p11, p01
+            );
+          }
+        }
+      },
+    });
+
+    // ---------- App state ----------
     let imagePath = null;
     let imageName = null;
     let imageSize = null; // { width, height } at ORIGINAL resolution
-    let points = []; // { pixelX, pixelY, lat, lon }
-    let pendingPixel = null; // { x, y } awaiting lat/lon entry
+    let points = []; // { pixelX, pixelY, marker: L.Marker, locked: bool }
 
     const theImage = document.getElementById('theImage');
-    const pendingForm = document.getElementById('pendingForm');
     const btnSubmit = document.getElementById('btnSubmit');
     const errorBox = document.getElementById('errorBox');
+
+    const map = L.map('theMap', { zoomControl: true }).setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 20,
+    }).addTo(map);
+
+    let rubberLayer = null;
+
+    function recomputeWarp() {
+      if (points.length >= 3) {
+        const tps = buildTps(
+          points.map((p) => {
+            const ll = p.marker.getLatLng();
+            return { x: p.pixelX, y: p.pixelY, lat: ll.lat, lon: ll.lng };
+          })
+        );
+        rubberLayer.setTps(tps);
+      } else if (rubberLayer) {
+        rubberLayer.setTps(null);
+      }
+      btnSubmit.disabled = points.length < 3;
+    }
+    map.on('moveend zoomend', () => { if (rubberLayer) rubberLayer._draw(); });
 
     document.getElementById('btnOpenImage').addEventListener('click', async () => {
       const result = await window.georefAPI.openImage();
@@ -258,98 +453,108 @@
       imagePath = result.filePath;
       imageName = result.name;
       imageSize = { width: result.width, height: result.height };
+      points.forEach((p) => map.removeLayer(p.marker));
       points = [];
-      pendingPixel = null;
+      if (rubberLayer) { map.removeLayer(rubberLayer); rubberLayer = null; }
 
       theImage.src = result.pngDataUrl;
       document.getElementById('noImage').hidden = true;
       document.getElementById('imageContainer').hidden = false;
       errorBox.hidden = true;
-      pendingForm.hidden = true;
       renderTable();
-      renderMarkers();
+
+      rubberLayer = new RubberSheetLayer(theImage, imageSize);
+      rubberLayer.addTo(map);
     });
 
     theImage.addEventListener('click', (e) => {
       if (!imageSize) return;
       const rect = theImage.getBoundingClientRect();
-      // The <img> is CSS-scaled to fit the window; convert the click back to
-      // the image's ORIGINAL pixel coordinates — what GDAL's GCPs need.
       const scaleX = imageSize.width / rect.width;
       const scaleY = imageSize.height / rect.height;
-      pendingPixel = {
-        x: Math.round((e.clientX - rect.left) * scaleX),
-        y: Math.round((e.clientY - rect.top) * scaleY),
-      };
-      document.getElementById('pendingPixel').textContent = `${pendingPixel.x}, ${pendingPixel.y}`;
-      document.getElementById('pendingLat').value = '';
-      document.getElementById('pendingLon').value = '';
-      pendingForm.hidden = false;
-      renderMarkers();
-      document.getElementById('pendingLat').focus();
+      const pixelX = Math.round((e.clientX - rect.left) * scaleX);
+      const pixelY = Math.round((e.clientY - rect.top) * scaleY);
+      addPoint(pixelX, pixelY);
     });
 
-    function addPendingPoint() {
-      const lat = parseFloat(document.getElementById('pendingLat').value);
-      const lon = parseFloat(document.getElementById('pendingLon').value);
-      if (Number.isNaN(lat) || Number.isNaN(lon)) {
-        errorBox.textContent = 'Latitude and longitude must both be numbers.';
-        errorBox.hidden = false;
-        return;
-      }
-      errorBox.hidden = true;
-      points.push({ pixelX: pendingPixel.x, pixelY: pendingPixel.y, lat, lon });
-      pendingPixel = null;
-      pendingForm.hidden = true;
+    function addPoint(pixelX, pixelY) {
+      const index = points.length;
+      // Fan new pins out slightly around the current map center so several
+      // added in a row don't land exactly on top of each other — the user
+      // drags each to its real spot immediately afterward anyway.
+      const center = map.getCenter();
+      const offset = 0.01 * (index % 5);
+      const marker = L.marker([center.lat + offset, center.lng + offset], {
+        draggable: true,
+        icon: L.divIcon({
+          className: '', html: `<div class="gcp-marker-icon">${index + 1}</div>`,
+          iconSize: [18, 18], iconAnchor: [9, 9],
+        }),
+      }).addTo(map);
+
+      const point = { pixelX, pixelY, marker, locked: false };
+      marker.on('drag dragend', () => { recomputeWarp(); renderTable(); });
+      points.push(point);
+      renderPixelMarkers();
       renderTable();
-      renderMarkers();
+      recomputeWarp();
     }
 
-    document.getElementById('pendingAdd').addEventListener('click', addPendingPoint);
-    document.getElementById('pendingCancel').addEventListener('click', () => {
-      pendingPixel = null;
-      pendingForm.hidden = true;
-      renderMarkers();
-    });
-    document.getElementById('pendingLon').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') addPendingPoint();
-    });
+    function removePoint(i) {
+      map.removeLayer(points[i].marker);
+      points.splice(i, 1);
+      // Re-number remaining marker icons so they still read 1..N in order.
+      points.forEach((p, idx) => {
+        p.marker.setIcon(L.divIcon({
+          className: '', html: `<div class="gcp-marker-icon${p.locked ? ' locked' : ''}">${idx + 1}</div>`,
+          iconSize: [18, 18], iconAnchor: [9, 9],
+        }));
+      });
+      renderPixelMarkers();
+      renderTable();
+      recomputeWarp();
+    }
 
-    function renderMarkers() {
+    function toggleLock(i) {
+      const p = points[i];
+      p.locked = !p.locked;
+      p.marker.dragging[p.locked ? 'disable' : 'enable']();
+      p.marker.setIcon(L.divIcon({
+        className: '', html: `<div class="gcp-marker-icon${p.locked ? ' locked' : ''}">${i + 1}</div>`,
+        iconSize: [18, 18], iconAnchor: [9, 9],
+      }));
+      renderTable();
+    }
+
+    function renderPixelMarkers() {
       const rect = theImage.getBoundingClientRect();
       const scaleX = rect.width / imageSize.width;
       const scaleY = rect.height / imageSize.height;
-      const pointMarkers = points
-        .map(
-          (p, i) => `<div class="marker" style="left:${p.pixelX * scaleX}px; top:${p.pixelY * scaleY}px;">${i + 1}</div>`
-        )
+      document.getElementById('pixelMarkers').innerHTML = points
+        .map((p, i) => `<div class="marker" style="left:${p.pixelX * scaleX}px; top:${p.pixelY * scaleY}px;">${i + 1}</div>`)
         .join('');
-      const pendingMarker = pendingPixel
-        ? `<div class="marker pending" style="left:${pendingPixel.x * scaleX}px; top:${pendingPixel.y * scaleY}px;">?</div>`
-        : '';
-      document.getElementById('markers').innerHTML = pointMarkers + pendingMarker;
     }
 
     function renderTable() {
       const body = document.getElementById('gcpBody');
       body.innerHTML = points
-        .map(
-          (p, i) => `
+        .map((p, i) => {
+          const ll = p.marker.getLatLng();
+          return `
         <tr>
           <td>${i + 1}</td>
-          <td>${p.pixelX}, ${p.pixelY}</td>
-          <td>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</td>
+          <td>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</td>
+          <td><button class="lock-btn${p.locked ? ' locked' : ''}" data-lock="${i}" title="${p.locked ? 'Unlock' : 'Lock'} this point"><i class="bi ${p.locked ? 'bi-lock-fill' : 'bi-unlock'}"></i></button></td>
           <td><button class="remove-btn" data-remove="${i}" title="Remove point"><i class="bi bi-x-lg"></i></button></td>
-        </tr>`
-        )
+        </tr>`;
+        })
         .join('');
 
       body.querySelectorAll('[data-remove]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          points.splice(Number(btn.dataset.remove), 1);
-          renderTable();
-          renderMarkers();
-        });
+        btn.addEventListener('click', () => removePoint(Number(btn.dataset.remove)));
+      });
+      body.querySelectorAll('[data-lock]').forEach((btn) => {
+        btn.addEventListener('click', () => toggleLock(Number(btn.dataset.lock)));
       });
 
       btnSubmit.disabled = points.length < 3;
@@ -361,8 +566,16 @@
       btnSubmit.textContent = 'Georeferencing…';
       try {
         const order = Number(document.getElementById('orderSelect').value);
-        const result = await window.georefAPI.run({ filePath: imagePath, gcps: points, order });
-        window.georefAPI.submitResult({ ...result, sourceName: imageName });
+        const gcps = points.map((p) => {
+          const ll = p.marker.getLatLng();
+          return { pixelX: p.pixelX, pixelY: p.pixelY, lat: ll.lat, lon: ll.lng };
+        });
+        const result = await window.georefAPI.run({ filePath: imagePath, gcps, order });
+        // filePath/gcps/order are kept on the map layer so "Export as
+        // GeoTIFF" can later re-run this same warp against the original
+        // full-resolution source, instead of only having the downsampled
+        // preview this window already produced.
+        window.georefAPI.submitResult({ ...result, sourceName: imageName, filePath: imagePath, gcps, order });
         window.close();
       } catch (err) {
         errorBox.textContent = err.message || 'Georeferencing failed';
@@ -372,10 +585,10 @@
       }
     });
 
-    // Markers are positioned from the DISPLAYED image size, which changes
-    // if the window is resized.
+    // Pixel markers on the left thumbnail are positioned from the DISPLAYED
+    // image size, which changes if the window is resized.
     window.addEventListener('resize', () => {
-      if (imageSize) renderMarkers();
+      if (imageSize) renderPixelMarkers();
     });
   </script>
 </body>

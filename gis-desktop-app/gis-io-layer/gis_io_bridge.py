@@ -69,7 +69,28 @@ def _bootstrap_windows_gdal_dll_path() -> None:
             return
 
 
+def _bootstrap_frozen_gdal_data_dirs() -> None:
+    """When running as the PyInstaller-frozen bundle (see
+    build_frozen_bridge.py), GDAL_DATA/PROJ_LIB/PROJ_DATA must point at the
+    bundled copies of those auxiliary data directories — there is no system
+    QGIS/GDAL install to fall back on. Native DLLs don't need this: they sit
+    right next to gis_io_bridge.exe, where Windows' own DLL search already
+    looks first. No-op when running from a normal (non-frozen) Python.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    base = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    gdal_data = os.path.join(base, "gdal-data")
+    proj_data = os.path.join(base, "proj-data")
+    if os.path.isdir(gdal_data):
+        os.environ.setdefault("GDAL_DATA", gdal_data)
+    if os.path.isdir(proj_data):
+        os.environ.setdefault("PROJ_LIB", proj_data)
+        os.environ.setdefault("PROJ_DATA", proj_data)
+
+
 _bootstrap_windows_gdal_dll_path()
+_bootstrap_frozen_gdal_data_dirs()
 
 from gis_io._gdal_bootstrap import require_gdal  # noqa: E402
 from gis_io.detect import open_dataset  # noqa: E402
@@ -286,18 +307,15 @@ def cmd_open_image_preview(args: dict) -> dict:
     return {"width": width, "height": height, "png_base64": base64.b64encode(png_bytes).decode("ascii")}
 
 
-def cmd_georeference_image(args: dict) -> dict:
-    """Warp a plain (un-georeferenced) image into EPSG:4326 using manually
-    assigned ground control points — the same gdal.Translate(GCPs=...) +
-    gdal.Warp pipeline QGIS's own Georeferencer plugin is built on.
-
-    args: path, gcps (list of {pixelX, pixelY, lat, lon}), order (1/2/3 for
-    polynomial, 0 for thin-plate-spline — matches QGIS's transform choices).
+def _warp_with_gcps(path: str, gcps: list, order: int, out_path: str):
+    """Shared gdal.Translate(GCPs=...) + gdal.Warp pipeline — the same one
+    QGIS's own Georeferencer plugin is built on. Writes the warped,
+    EPSG:4326 result to `out_path` (a real file path or a /vsimem one) and
+    returns the opened output dataset; caller is responsible for closing it
+    (set the returned value to None) and for cleaning up `out_path` if it
+    was a /vsimem path.
     """
     gdal, _ogr, osr = require_gdal()
-    path = args["path"]
-    gcps = args["gcps"]
-    order = int(args.get("order", 1))
 
     if len(gcps) < 3:
         raise ValueError("At least 3 ground control points are required to georeference an image")
@@ -317,26 +335,48 @@ def cmd_georeference_image(args: dict) -> dict:
     wgs84_wkt = wgs84.ExportToWkt()
 
     vsi_gcp = f"/vsimem/{uuid.uuid4().hex}.tif"
-    vsi_warped = f"/vsimem/{uuid.uuid4().hex}.tif"
     try:
         gcp_ds = gdal.Translate(vsi_gcp, src_ds, GCPs=gdal_gcps, outputSRS=wgs84_wkt)
         if gcp_ds is None:
             raise ValueError("Failed to assign ground control points to the image")
 
-        warp_kwargs = {"dstSRS": wgs84_wkt, "resampleAlg": "bilinear", "format": "GTiff"}
+        # gdal.Warp's output raster is always an axis-aligned rectangle, but
+        # a georeferenced (possibly rotated/skewed) image's real footprint
+        # usually isn't — without dstAlpha, the padding outside that
+        # footprint gets filled with an opaque value (black) and renders as
+        # a solid background box around the image once dropped on the map
+        # as an imageOverlay (or exported). dstAlpha marks that padding
+        # transparent instead, so only the actual image pixels show.
+        warp_kwargs = {"dstSRS": wgs84_wkt, "resampleAlg": "bilinear", "format": "GTiff", "dstAlpha": True}
         if order == 0:
             warp_kwargs["tps"] = True
         else:
             warp_kwargs["polynomialOrder"] = order
-        warped_ds = gdal.Warp(vsi_warped, gcp_ds, options=gdal.WarpOptions(**warp_kwargs))
+        warped_ds = gdal.Warp(out_path, gcp_ds, options=gdal.WarpOptions(**warp_kwargs))
         gcp_ds = None
         if warped_ds is None:
             raise ValueError(
                 "Georeferencing failed — check that your ground control points aren't "
                 "collinear and that you have enough of them for the chosen transform order"
             )
+        return warped_ds
+    finally:
+        gdal.Unlink(vsi_gcp)
 
+
+def cmd_georeference_image(args: dict) -> dict:
+    """Warp a plain (un-georeferenced) image into EPSG:4326 using manually
+    assigned ground control points, for the live map preview.
+
+    args: path, gcps (list of {pixelX, pixelY, lat, lon}), order (1/2/3 for
+    polynomial, 0 for thin-plate-spline — matches QGIS's transform choices).
+    """
+    gdal, _ogr, osr = require_gdal()
+    vsi_warped = f"/vsimem/{uuid.uuid4().hex}.tif"
+    try:
+        warped_ds = _warp_with_gcps(args["path"], args["gcps"], int(args.get("order", 1)), vsi_warped)
         width, height = warped_ds.RasterXSize, warped_ds.RasterYSize
+        wgs84_wkt = warped_ds.GetProjection()
         bounds = _geotransform_to_wgs84_bounds(warped_ds.GetGeoTransform(), width, height, wgs84_wkt, osr)
         png_bytes = _render_png_preview(warped_ds, width, height)
         warped_ds = None
@@ -348,8 +388,26 @@ def cmd_georeference_image(args: dict) -> dict:
             "png_base64": base64.b64encode(png_bytes).decode("ascii"),
         }
     finally:
-        gdal.Unlink(vsi_gcp)
         gdal.Unlink(vsi_warped)
+
+
+def cmd_export_georeferenced_geotiff(args: dict) -> dict:
+    """Re-runs the same GCP warp as cmd_georeference_image, but against the
+    ORIGINAL full-resolution source image and writing straight to a real
+    GeoTIFF file — not the downsampled PNG preview the map layer renders
+    from. This is what "Export as GeoTIFF" actually calls, so the exported
+    file carries the image's full detail and a real geotransform/CRS a GIS
+    tool (QGIS, etc.) can read back in, instead of just a repositioned PNG.
+
+    args: path, gcps, order (same shape as cmd_georeference_image), out_path.
+    """
+    warped_ds = _warp_with_gcps(args["path"], args["gcps"], int(args.get("order", 1)), args["out_path"])
+    width, height = warped_ds.RasterXSize, warped_ds.RasterYSize
+    wgs84_wkt = warped_ds.GetProjection()
+    gdal, _ogr, osr = require_gdal()
+    bounds = _geotransform_to_wgs84_bounds(warped_ds.GetGeoTransform(), width, height, wgs84_wkt, osr)
+    warped_ds = None
+    return {"out_path": args["out_path"], "width": width, "height": height, "bounds": bounds}
 
 
 def _geotransform_to_wgs84_bounds(gt, width, height, src_wkt, osr):
@@ -392,6 +450,7 @@ COMMANDS = {
     "open_raster": cmd_open_raster,
     "open_image_preview": cmd_open_image_preview,
     "georeference_image": cmd_georeference_image,
+    "export_georeferenced_geotiff": cmd_export_georeferenced_geotiff,
 }
 
 

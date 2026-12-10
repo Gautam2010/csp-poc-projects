@@ -51,6 +51,7 @@
   <!-- Toolbars -->
   <div class="toolbar">
     <button class="tool-btn" id="btnImportVector" title="Import Vector Layer (GeoJSON)"><i class="bi bi-bounding-box"></i></button>
+    <button class="tool-btn" id="btnImportHierarchy" title="Import Survey Hierarchy (GeoPackage with Survey Boundary / Plots / Buildings layers)"><i class="bi bi-diagram-3"></i></button>
     <button class="tool-btn" id="btnImportRaster" title="Import Raster Layer (GeoTIFF/Image)"><i class="bi bi-image"></i></button>
     <button class="tool-btn" id="btnExportVector" title="Export Vector Layer"><i class="bi bi-file-earmark-arrow-down"></i></button>
     <button class="tool-btn" id="btnExportRaster" title="Export Map as Raster (PNG)"><i class="bi bi-file-image"></i></button>
@@ -118,7 +119,49 @@
 
     <!-- Center: map canvas -->
     <div class="map-area">
-      <div class="map-canvas" id="mapCanvas"></div>
+      <div class="map-canvas" id="mapCanvas">
+        <!-- Rubber-sheet georeferencing: floats over the map (not a
+             separate window) so dragging a control point and watching the
+             image warp happen on the same canvas, in the same place. -->
+        <div class="georef-panel" id="georefPanel" hidden>
+          <div class="georef-panel-header">
+            <span><i class="bi bi-geo-alt-fill"></i> Georeference Image</span>
+            <i class="bi bi-x-lg" id="georefPanelClose" title="Cancel"></i>
+          </div>
+          <div class="georef-panel-body">
+            <label class="georef-crs-toggle" id="georefAddPointToggle">
+              <input type="checkbox" id="georefAddPointCheckbox" />
+              <span><i class="bi bi-crosshair"></i> Add CRS Points</span>
+            </label>
+            <table class="georef-gcp-table">
+              <thead><tr><th>#</th><th>Lat, Lon</th><th></th><th></th></tr></thead>
+              <tbody id="georefGcpBody"></tbody>
+            </table>
+            <label class="field-row">
+              <span>Visibility</span>
+              <input type="checkbox" id="georefVisibleToggle" checked />
+            </label>
+            <label class="hierarchy-field">
+              <span>Opacity</span>
+              <div class="layer-opacity-row">
+                <input type="range" min="0" max="100" value="100" id="georefOpacitySlider" />
+                <span class="layer-opacity-value" id="georefOpacityValue">100%</span>
+              </div>
+            </label>
+            <label class="hierarchy-field">
+              <span>Export transform</span>
+              <select class="login-input" id="georefOrderSelect">
+                <option value="0" selected>Rubber sheet (thin plate spline)</option>
+                <option value="1">Affine (order 1)</option>
+                <option value="2">Polynomial (order 2)</option>
+                <option value="3">Polynomial (order 3)</option>
+              </select>
+            </label>
+            <div class="error" id="georefError" hidden></div>
+            <button class="login-submit" id="georefAddToMap">Add to Map</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Right dock: Properties / Layer styling / Feature details -->
@@ -129,7 +172,10 @@
       <div class="panel panel-grow" id="featureDetailsPanel" hidden>
         <div class="panel-header">
           Property Details
-          <span class="panel-actions"><i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i></span>
+          <span class="panel-actions">
+            <i class="bi bi-trash" id="featureDetailsDelete" title="Delete this feature"></i>
+            <i class="bi bi-x-lg" id="featureDetailsClose" title="Close"></i>
+          </span>
         </div>
         <div class="panel-content" id="featureDetailsContent"></div>
       </div>
@@ -204,6 +250,27 @@
     </div>
   </div>
 
+  <!-- Import Survey Hierarchy: per-layer GIS name template + stroke/fill
+       color, applied to every feature in that layer before it's submitted
+       as a linked Survey Boundary -> Plot -> Building hierarchy. -->
+  <div class="georef-modal" id="importHierarchyModal" hidden>
+    <div class="hierarchy-dialog">
+      <div class="georef-header">
+        <span><i class="bi bi-diagram-3"></i> Import Survey Hierarchy</span>
+        <i class="bi bi-x-lg" id="importHierarchyClose" title="Cancel"></i>
+      </div>
+      <div class="hierarchy-body">
+        <p class="georef-hint">
+          One row per detected layer. <code>{{index}}</code> becomes a 1-based number; <code>{{Field Name}}</code>
+          pulls that value from the layer's own attributes (e.g. <code>{{Plot No}}</code>).
+        </p>
+        <div id="importHierarchyRows"></div>
+        <div class="hierarchy-status" id="importHierarchyStatus" hidden></div>
+        <button class="login-submit" id="importHierarchyConfirm"><span id="importHierarchyConfirmLabel">Import</span></button>
+      </div>
+    </div>
+  </div>
+
   </div><!-- #appShell -->
 
   <script src="../node_modules/leaflet/dist/leaflet.js"></script>
@@ -235,6 +302,23 @@
     };
 
     const map = L.map('mapCanvas', { zoomControl: true }).setView([12.9716, 77.5946], 13);
+
+    // The georeference panel floats INSIDE the Leaflet container (so it can
+    // sit over the map) rather than beside it like the other modals — which
+    // means mouse events on it (e.g. dragging the opacity slider's thumb)
+    // would otherwise bubble up into Leaflet's own map-drag handling and pan
+    // the map underneath instead of moving the slider. This stops that.
+    L.DomEvent.disableClickPropagation(document.getElementById('georefPanel'));
+    L.DomEvent.disableScrollPropagation(document.getElementById('georefPanel'));
+    // Belt-and-suspenders: disableClickPropagation only covers click/
+    // dblclick/mousedown/touchstart. Leaflet's own click-vs-drag detection
+    // also tracks mouseup, which without this would still bubble out of the
+    // panel and could register as a map click (e.g. while "Add CRS Points"
+    // is toggled on, clicking a button in the panel was adding a stray
+    // point at that screen location).
+    ['mouseup', 'pointerdown', 'pointerup'].forEach((type) => {
+      document.getElementById('georefPanel').addEventListener(type, (e) => e.stopPropagation());
+    });
 
     // ---------- Auth: city picker + login ----------
     // Mirrors survey-admin-react's SignIn flow: a city dropdown (fetched
@@ -669,6 +753,7 @@
     // a survey/drawn feature never actually selected it).
     let selectedFeatureLayer = null;
     let selectedFeatureNormalStyle = null;
+    let selectedFeatureEntry = null; // the survey-features layer-group entry this feature lives in, for delete
 
     function clearFeatureSelection() {
       if (selectedFeatureLayer && selectedFeatureNormalStyle) {
@@ -677,7 +762,16 @@
       }
       selectedFeatureLayer = null;
       selectedFeatureNormalStyle = null;
+      selectedFeatureEntry = null;
       hideFeatureDetailsPanel();
+    }
+
+    // Finds the survey-features entry (Drawn Features, or the loaded
+    // Survey Features layer) whose layer group actually contains this
+    // sub-layer — buildFeatureLayer doesn't get passed its own entry, so
+    // this is resolved lazily at selection time instead.
+    function findEntryForSubLayer(subLayer) {
+      return addedLayers.find((l) => l.type === 'survey-features' && l.layer.hasLayer(subLayer)) || null;
     }
 
     function toggleGisFeatureSelection(layer, geomType, tag) {
@@ -687,6 +781,7 @@
       }
       clearFeatureSelection();
       selectedFeatureLayer = layer;
+      selectedFeatureEntry = findEntryForSubLayer(layer);
       if (geomType === 'Polygon') {
         // Selected -> red, and a LOWER fill-opacity than normal so the
         // selected shape reads as "highlighted outline" rather than a
@@ -760,14 +855,66 @@
 
     document.getElementById('featureDetailsClose').addEventListener('click', clearFeatureSelection);
 
+    // Deletes the selected GIS tag via the same endpoint family createPolygon
+    // belongs to: DELETE /survey/deleteFeature/:id (survey.service.js
+    // deleteFeature). It soft-deletes the GISTag (isDeleted: true) and then
+    // soft-deletes any of its Nodes that no other non-deleted GISTag still
+    // references — the correct cleanup counterpart to createPolygon always
+    // minting fresh nodes per polygon, so a deleted plot doesn't leave
+    // orphaned nodes sitting around unless they really are orphaned.
+    document.getElementById('featureDetailsDelete').addEventListener('click', async () => {
+      if (!selectedFeatureLayer || !selectedFeatureEntry) return;
+      const tag = selectedFeatureLayer.__gisTag;
+      if (!tag || !tag._id) {
+        alert('This feature has no GIS tag ID, so it cannot be deleted from the server.');
+        return;
+      }
+      const confirmed = confirm('Delete this feature? This cannot be undone.');
+      if (!confirmed) return;
+
+      const deleteBtn = document.getElementById('featureDetailsDelete');
+      deleteBtn.style.pointerEvents = 'none';
+      try {
+        const res = await authFetch(`/survey/deleteFeature/${tag._id}`, { method: 'DELETE' });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.message || `Delete failed (${res.status})`);
+        }
+        selectedFeatureEntry.layer.removeLayer(selectedFeatureLayer);
+        clearFeatureSelection();
+      } catch (err) {
+        console.error('Failed to delete GIS tag', err);
+        if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
+          alert('Failed to delete feature: ' + err.message);
+        }
+      } finally {
+        deleteBtn.style.pointerEvents = '';
+      }
+    });
+
     function buildFeatureLayer(tag, latlngs, paneName) {
       if (latlngs.length === 0) return null;
       const geomType = tag.location && tag.location.type;
       let layer;
       if (geomType === 'Polygon') {
-        // Map.tsx: fill-opacity 0.3, stroke-width 1, same color for both.
+        // Map.tsx: fill-opacity 0.3, stroke-width 1, same color for both —
+        // unless the tag sets its own fillColor (e.g. a hierarchy import
+        // where stroke/fill were picked independently), which wins over
+        // reusing the stroke color for the fill too. Either can be 'none'
+        // (set from the import modal's "no stroke"/"no fill" checkboxes),
+        // which turns that half off entirely rather than rendering a
+        // literal color named "none".
         const color = polygonColor(tag);
-        layer = L.polygon(latlngs, { pane: paneName, color, weight: 1, fillColor: color, fillOpacity: 0.3 });
+        const fillColor = tag.fillColor || color;
+        layer = L.polygon(latlngs, {
+          pane: paneName,
+          stroke: color !== 'none',
+          color: color === 'none' ? undefined : color,
+          weight: 1,
+          fill: fillColor !== 'none',
+          fillColor: fillColor === 'none' ? undefined : fillColor,
+          fillOpacity: 0.3,
+        });
       } else if (geomType === 'LineString') {
         // Map.tsx: lines use the tag's own color directly, never the
         // survey-derived PROPERTY_TYPE_COLORS (that lookup is polygon-only).
@@ -787,6 +934,7 @@
           fillOpacity: 0.8,
         });
       }
+      layer.__gisTag = tag; // kept for delete — see featureDetailsDelete below
       layer.bindPopup(buildFeaturePopupHtml(tag));
       layer.on('click', (e) => {
         if (drawMode) {
@@ -1061,9 +1209,19 @@
           </span>
           <span class="layer-actions">
             ${entry.type === 'vector' ? `<button class="layer-action" data-export-id="${entry.id}" title="Export layer"><i class="bi bi-download"></i></button>` : ''}
+            ${entry.georef ? `<button class="layer-action" data-export-geotiff-id="${entry.id}" title="Export as GeoTIFF"><i class="bi bi-download"></i></button>` : ''}
             <button class="layer-action" data-remove-id="${entry.id}" title="Remove layer"><i class="bi bi-x-lg"></i></button>
           </span>
         </div>
+        ${
+          entry.type === 'raster'
+            ? `<div class="layer-opacity-row" data-opacity-row="${entry.id}">
+                <i class="bi bi-circle-half" title="Opacity"></i>
+                <input type="range" min="0" max="100" value="${Math.round((entry.opacity ?? 1) * 100)}" data-opacity-id="${entry.id}" />
+                <span class="layer-opacity-value">${Math.round((entry.opacity ?? 1) * 100)}%</span>
+              </div>`
+            : ''
+        }
       `
         )
         .join('');
@@ -1081,12 +1239,28 @@
         });
       });
 
+      layersContainer.querySelectorAll('[data-opacity-id]').forEach((slider) => {
+        slider.addEventListener('input', () => {
+          const entry = addedLayers.find((l) => l.id === Number(slider.dataset.opacityId));
+          if (!entry) return;
+          const opacity = Number(slider.value) / 100;
+          entry.opacity = opacity;
+          entry.layer.setOpacity(opacity);
+          const valueEl = slider.parentElement.querySelector('.layer-opacity-value');
+          if (valueEl) valueEl.textContent = `${slider.value}%`;
+        });
+      });
+
       layersContainer.querySelectorAll('[data-remove-id]').forEach((btn) => {
         btn.addEventListener('click', () => removeLayer(Number(btn.dataset.removeId)));
       });
 
       layersContainer.querySelectorAll('[data-export-id]').forEach((btn) => {
         btn.addEventListener('click', () => exportVectorLayer(Number(btn.dataset.exportId)));
+      });
+
+      layersContainer.querySelectorAll('[data-export-geotiff-id]').forEach((btn) => {
+        btn.addEventListener('click', () => exportGeoreferencedGeoTiff(Number(btn.dataset.exportGeotiffId)));
       });
 
       layersContainer.querySelectorAll('[data-layer-label]').forEach((label) => {
@@ -1219,7 +1393,7 @@
           icon: 'bi-bounding-box',
           visible: true,
           selected: new Set(),
-          extra: { geojson: sourceLayer.geojson },
+          extra: { geojson: sourceLayer.geojson, sourceLayerName: sourceLayer.name },
         };
         entry.layer = buildVectorLeafletLayer(entry);
 
@@ -1231,6 +1405,244 @@
         }
       }
       return entries;
+    }
+
+    // Maps a layer's name (as it comes from GDAL/OGR, e.g. a GeoPackage's
+    // own layer names) to which level of the Survey Boundary -> Plot ->
+    // Building hierarchy it represents, by loose keyword match — real
+    // source files name layers things like "Survey Boundary", "Plots",
+    // "Buildings" with varying case/pluralization, not a fixed enum.
+    function classifyHierarchyLevel(layerName) {
+      const name = (layerName || '').toLowerCase();
+      if (name.includes('boundary')) return 'survey-boundary';
+      if (name.includes('plot')) return 'plot';
+      if (name.includes('building')) return 'building';
+      return null;
+    }
+
+    const HIERARCHY_LEVEL_LABEL = { 'survey-boundary': 'Survey Boundary', plot: 'Plots', building: 'Buildings' };
+    const HIERARCHY_LEVEL_DEFAULT_COLOR = { 'survey-boundary': '#ef4444', plot: '#3b82f6', building: '#22c55e' };
+
+    // Substitutes {{index}} (1-based) and {{Attribute Key}} placeholders in
+    // a GIS-name template against one feature's own attributes.
+    function applyGisNameTemplate(template, feature, index) {
+      if (!template) return undefined;
+      const name = template.replace(/\{\{\s*(.*?)\s*\}\}/g, (_, key) => {
+        if (key.toLowerCase() === 'index') return String(index + 1);
+        const val = feature.attributes ? feature.attributes[key] : undefined;
+        return val === undefined || val === null || val === '' ? '' : String(val);
+      }).trim();
+      return name || undefined;
+    }
+
+    // Picks a reasonable default GIS-name template: an attribute key that
+    // looks like a name/label and actually has a value on at least one
+    // feature, otherwise just "<Layer> {{index}}".
+    function guessNameTemplate(levelLabel, features) {
+      const keys = new Set();
+      features.forEach((f) => Object.keys(f.attributes || {}).forEach((k) => keys.add(k)));
+      const nameKey = [...keys].find(
+        (k) => /name|label/i.test(k) && features.some((f) => f.attributes[k] !== null && f.attributes[k] !== '' && f.attributes[k] !== undefined)
+      );
+      return nameKey ? `{{${nameKey}}}` : `${levelLabel} {{index}}`;
+    }
+
+    // Shows the per-layer GIS-name/color modal. `onSubmit(settings)` runs
+    // when the user confirms — it does the actual import while the modal
+    // stays open with a spinner, and the modal only closes once it
+    // resolves. Resolves with onSubmit's return value, or null if
+    // cancelled before ever confirming.
+    function promptHierarchySettings(layers, onSubmit) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('importHierarchyModal');
+        const rowsEl = document.getElementById('importHierarchyRows');
+        rowsEl.innerHTML = layers
+          .map((layer, i) => {
+            const levelLabel = HIERARCHY_LEVEL_LABEL[layer.tagLevel] || layer.tagLevel;
+            const defaultColor = HIERARCHY_LEVEL_DEFAULT_COLOR[layer.tagLevel] || '#0ea5e9';
+            const defaultTemplate = guessNameTemplate(levelLabel, layer.features);
+            return `
+              <div class="hierarchy-row" data-row="${i}">
+                <div class="hierarchy-row-title">${levelLabel} <span class="hierarchy-row-count">(${layer.features.length} feature${layer.features.length === 1 ? '' : 's'})</span></div>
+                <label class="hierarchy-field">
+                  <span>GIS Name</span>
+                  <input class="login-input" data-field="gisNameTemplate" value="${defaultTemplate}" />
+                </label>
+                <div class="hierarchy-color-row">
+                  <label class="hierarchy-field">
+                    <span>Stroke</span>
+                    <input type="color" data-field="color" value="${defaultColor}" />
+                    <label class="hierarchy-none-toggle">
+                      <input type="checkbox" data-field="colorNone" /> None
+                    </label>
+                  </label>
+                  <label class="hierarchy-field">
+                    <span>Fill</span>
+                    <input type="color" data-field="fillColor" value="${defaultColor}" />
+                    <label class="hierarchy-none-toggle">
+                      <input type="checkbox" data-field="fillColorNone" /> None
+                    </label>
+                  </label>
+                </div>
+              </div>`;
+          })
+          .join('');
+        modal.hidden = false;
+
+        // A "None" checkbox disables its sibling color <input> — unchecking
+        // it brings the color input back, keeping whatever value it last had.
+        rowsEl.querySelectorAll('[data-field="colorNone"], [data-field="fillColorNone"]').forEach((checkbox) => {
+          const colorField = checkbox.dataset.field === 'colorNone' ? 'color' : 'fillColor';
+          const colorInput = checkbox.closest('.hierarchy-field').querySelector(`[data-field="${colorField}"]`);
+          checkbox.addEventListener('change', () => {
+            colorInput.disabled = checkbox.checked;
+          });
+        });
+
+        const confirmBtn = document.getElementById('importHierarchyConfirm');
+        const confirmLabel = document.getElementById('importHierarchyConfirmLabel');
+        const closeBtn = document.getElementById('importHierarchyClose');
+        const statusEl = document.getElementById('importHierarchyStatus');
+        statusEl.hidden = true;
+        statusEl.classList.remove('status-error');
+        statusEl.innerHTML = '';
+        confirmBtn.disabled = false;
+        confirmLabel.textContent = 'Import';
+
+        function setInteractive(enabled) {
+          rowsEl.querySelectorAll('input').forEach((el) => {
+            // A color input stays disabled on re-enable if its own "None"
+            // checkbox is still checked — only the "importing" lock should
+            // ever override that, never the other way around.
+            const isColorNoneDisabled = enabled && el.type === 'color' &&
+              el.closest('.hierarchy-field').querySelector('input[type="checkbox"]').checked;
+            el.disabled = !enabled || isColorNoneDisabled;
+          });
+          confirmBtn.disabled = !enabled;
+          // The close (X) stays in the DOM but is inert while importing —
+          // the import is already in flight server-side, so closing the
+          // dialog can't cancel it; it would only leave the user unsure
+          // whether it finished.
+          closeBtn.style.pointerEvents = enabled ? '' : 'none';
+          closeBtn.style.opacity = enabled ? '' : '0.4';
+        }
+
+        function cleanup() {
+          modal.hidden = true;
+          confirmBtn.removeEventListener('click', onConfirm);
+          closeBtn.removeEventListener('click', onCancel);
+        }
+
+        // Runs the actual import (onSubmit) while the modal stays open,
+        // showing a spinner — the modal only closes once it succeeds. On
+        // failure it stays open with the error shown so the user can fix a
+        // field (e.g. a bad GIS-name template) and retry, or cancel.
+        async function onConfirm() {
+          const settings = [...rowsEl.querySelectorAll('.hierarchy-row')].map((row) => ({
+            gisNameTemplate: row.querySelector('[data-field="gisNameTemplate"]').value,
+            color: row.querySelector('[data-field="colorNone"]').checked ? 'none' : row.querySelector('[data-field="color"]').value,
+            fillColor: row.querySelector('[data-field="fillColorNone"]').checked ? 'none' : row.querySelector('[data-field="fillColor"]').value,
+          }));
+
+          setInteractive(false);
+          confirmLabel.innerHTML = '<span class="hierarchy-spinner"></span><span>Importing…</span>';
+          statusEl.hidden = true;
+          statusEl.classList.remove('status-error');
+          statusEl.innerHTML = '';
+
+          try {
+            const result = await onSubmit(settings);
+            cleanup();
+            resolve(result);
+          } catch (err) {
+            console.error('Hierarchy import failed', err);
+            statusEl.hidden = false;
+            statusEl.classList.add('status-error');
+            statusEl.innerHTML = `<span>Import failed: ${err.message}</span>`;
+            confirmLabel.textContent = 'Import';
+            setInteractive(true);
+          }
+        }
+        function onCancel() {
+          cleanup();
+          resolve(null);
+        }
+        confirmBtn.addEventListener('click', onConfirm);
+        closeBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    // Imports a vector source (typically a GeoPackage with Survey Boundary /
+    // Plots / Buildings layers), lets the user set a GIS-name template and
+    // stroke/fill colors per layer, then submits them to the backend as a
+    // linked hierarchy: POST /survey/importHierarchicalLayers, which infers
+    // each Plot's parent Survey Boundary (and each Building's parent Plot)
+    // from spatial containment, since the source file itself carries no
+    // such link.
+    async function importHierarchy() {
+      const entries = await importVector();
+      if (!entries || entries.length === 0) return;
+
+      const layers = entries
+        .map((entry) => {
+          const tagLevel = classifyHierarchyLevel(entry.extra.sourceLayerName || entry.label);
+          if (!tagLevel) return null;
+          const features = (entry.extra.geojson.features || [])
+            .map((f) => {
+              const geom = f.geometry;
+              if (!geom) return null;
+              // Only the outer ring is kept — holes aren't represented in
+              // this hierarchy model.
+              const ring = geom.type === 'Polygon' ? geom.coordinates[0]
+                : geom.type === 'MultiPolygon' ? geom.coordinates[0][0]
+                : null;
+              if (!ring) return null;
+              return { coordinates: ring, attributes: f.properties || {} };
+            })
+            .filter(Boolean);
+          return { tagLevel, features };
+        })
+        .filter(Boolean);
+
+      if (layers.length === 0) {
+        alert(
+          'Imported, but none of the layer names matched "Survey Boundary" / "Plots" / "Buildings" — ' +
+            'nothing was submitted as a hierarchy. The layers are still on the map as plain vector layers.'
+        );
+        return;
+      }
+
+      const result = await promptHierarchySettings(layers, async (settings) => {
+        const finalLayers = layers.map((layer, i) => {
+          const { gisNameTemplate, color, fillColor } = settings[i];
+          return {
+            tagLevel: layer.tagLevel,
+            features: layer.features.map((f, idx) => ({
+              ...f,
+              gisName: applyGisNameTemplate(gisNameTemplate, f, idx),
+              color,
+              fillColor,
+            })),
+          };
+        });
+
+        const res = await authFetch('/survey/importHierarchicalLayers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ layers: finalLayers }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.message || `Import failed (${res.status})`);
+        return body;
+      });
+
+      if (!result) return; // cancelled — stays on the map as plain vector layers
+
+      alert(
+        `Hierarchy imported: ${result.createdBoundaries} boundary, ${result.createdPlots} plot(s), ` +
+          `${result.createdBuildings} building(s) created. ` +
+          `${result.parentsMatched} parent link(s) found, ${result.parentsUnmatched} unmatched, ${result.skipped} skipped.`
+      );
     }
 
     // Builds the Leaflet layer for a vector entry's *current* geojson,
@@ -1298,6 +1710,36 @@
 
     function clearAllSelections() {
       addedLayers.filter((l) => l.type === 'vector').forEach(clearSelection);
+      clearGisGroupSelection();
+    }
+
+    // ---------- Group (box) selection for GIS/survey features ----------
+    // Separate from the single-click Property Details selection
+    // (selectedFeatureLayer, above) — box-select can highlight many GIS
+    // features at once, each remembering its own pre-selection style so
+    // clearing/deleting the group restores or removes them independently.
+    let selectedGisLayers = new Map(); // leafletLayer -> { normalStyle, entry, tag }
+
+    function applyGisGroupSelectedStyle(layer, geomType) {
+      let normalStyle;
+      if (geomType === 'Polygon') {
+        normalStyle = { color: layer.options.color, fillColor: layer.options.fillColor, fillOpacity: layer.options.fillOpacity };
+        layer.setStyle({ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.15 });
+      } else if (geomType === 'LineString') {
+        normalStyle = { color: layer.options.color, weight: layer.options.weight };
+        layer.setStyle({ color: '#ef4444', weight: Math.max((layer.options.weight || 1) + 2, 3) });
+      } else {
+        normalStyle = { fillColor: layer.options.fillColor };
+        layer.setStyle({ fillColor: '#f97316' });
+      }
+      return normalStyle;
+    }
+
+    function clearGisGroupSelection() {
+      if (selectedGisLayers.size === 0) return;
+      selectedGisLayers.forEach(({ normalStyle }, layer) => layer.setStyle(normalStyle));
+      selectedGisLayers.clear();
+      renderLayersPanel();
     }
 
     // Rebuilds the entry's map layer from its current (already-filtered)
@@ -1442,17 +1884,23 @@
       content.innerHTML = `
         <div style="margin-bottom:4px"><strong>Lat:</strong> ${lat}<br/><strong>Lon:</strong> ${lon}</div>
       `;
+      // Copied immediately on click — the button is just there to copy
+      // again (e.g. after it's been overwritten by something else) rather
+      // than being the only way to get the coordinate onto the clipboard.
+      window.gisAPI.copyToClipboard(coordText);
+
       const copyBtn = document.createElement('button');
       copyBtn.className = 'login-submit';
       copyBtn.style.padding = '3px 8px';
       copyBtn.style.fontSize = '11px';
-      copyBtn.textContent = 'Copy';
+      copyBtn.textContent = 'Copied!';
       copyBtn.addEventListener('click', () => {
         window.gisAPI.copyToClipboard(coordText);
         copyBtn.textContent = 'Copied!';
-        setTimeout(() => (copyBtn.textContent = 'Copy'), 1200);
+        setTimeout(() => (copyBtn.textContent = 'Copy again'), 1200);
       });
       content.appendChild(copyBtn);
+      setTimeout(() => (copyBtn.textContent = 'Copy again'), 1200);
 
       pinMarker = L.marker(e.latlng, {
         icon: L.divIcon({ className: 'pin-marker-icon', html: '<i class="bi bi-geo-alt-fill"></i>', iconSize: [20, 20], iconAnchor: [10, 20] }),
@@ -1712,6 +2160,7 @@
 
     map.on('mousemove', (e) => {
       if (drawMode === 'smart-split') {
+        updateSmartSplitHover(e.latlng);
         if (smartSplit) redrawSmartSplitPreview(e.latlng);
         return;
       }
@@ -1793,6 +2242,7 @@
     let smartSplit = null; // { ring, sourceLayer, entry, exit }
     let smartSplitPreviewLayers = []; // the two candidate shapes, shown while the choice modal is open
     let smartSplitCandidates = null; // [candidateA, candidateB] latlng rings, set by finishSmartSplit
+    let smartSplitHoverMarker = null; // snap-point indicator shown while hovering near a polygon edge
 
     function resetSmartSplit() {
       smartSplit = null;
@@ -1800,14 +2250,68 @@
       smartSplitPreviewLayers.forEach((l) => map.removeLayer(l));
       smartSplitPreviewLayers = [];
       document.getElementById('splitModal').hidden = true;
+      clearSmartSplitHover();
+    }
+
+    function clearSmartSplitHover() {
+      if (smartSplitHoverMarker) {
+        map.removeLayer(smartSplitHoverMarker);
+        smartSplitHoverMarker = null;
+      }
+    }
+
+    // Shows a small marker at the nearest point on any polygon's edge
+    // whenever the cursor is within snap tolerance, so the user knows a
+    // click there will register as a point on the split — green if it will
+    // CLOSE the shape (on the ring this split started from), orange if it
+    // will just reuse an existing vertex/edge from another polygon (e.g. a
+    // neighboring plot) as the next drawn point.
+    function updateSmartSplitHover(latlng) {
+      const willClose = smartSplit ? findEdgePointOnRing(latlng, smartSplit.ring) : null;
+      // Not started yet: preview the actual parcel-only match handleSmartSplitClick
+      // will use, not any polygon (starting on a plot's edge isn't valid).
+      const snap = willClose || (smartSplit ? findNearestPolygonEdgePoint(latlng) : findNearestParcelEdgePoint(latlng));
+      if (!snap) {
+        clearSmartSplitHover();
+        return;
+      }
+      const fillColor = willClose ? '#22c55e' : '#fb8c00';
+      if (!smartSplitHoverMarker) {
+        smartSplitHoverMarker = L.circleMarker(snap.latlng, {
+          radius: 7,
+          color: '#ffffff',
+          weight: 2,
+          fillColor,
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(map);
+      } else {
+        smartSplitHoverMarker.setLatLng(snap.latlng).setStyle({ fillColor });
+      }
     }
 
     // Every polygon currently on the map that a split can snap to: imported
     // vector layers and the survey/drawn-feature layer groups. Excludes
     // points/lines and base/raster layers.
-    function forEachPolygonSubLayer(callback) {
+    //
+    // `excludeDrawnFeatures` narrows this for entry/exit matching (see
+    // findNearestParcelEdgePoint below). The polygon an entry/exit point
+    // resolves to is the one that actually gets subdivided — if a click
+    // near plot 1's edge (very likely, since that's exactly where you click
+    // to align a new plot with it) resolved to plot 1 itself, the "new
+    // plot" would be computed as a slice carved out of plot 1's own
+    // interior, landing stacked on top of it, instead of a new area carved
+    // from the remaining land. So entry/exit must never resolve to a plot
+    // THIS APP created (the local "Drawn Features" layer) — but land
+    // parcels loaded as pre-existing GIS tags (the "Survey Features" layer
+    // from the server) are just as valid a split source as an imported
+    // vector file, so type alone can't be the filter; only our own
+    // just-drawn plots are excluded. The looser, interior-point reuse
+    // search is allowed to match anything, drawn-features included.
+    function forEachPolygonSubLayer(callback, { excludeDrawnFeatures = false } = {}) {
       addedLayers.forEach((entry) => {
         if (!entry.visible || (entry.type !== 'vector' && entry.type !== 'survey-features')) return;
+        if (excludeDrawnFeatures && entry.id === drawnFeaturesEntryId) return;
         entry.layer.eachLayer((sub) => {
           if (sub instanceof L.Polygon) callback(sub, entry);
         });
@@ -1823,32 +2327,72 @@
       return { point: L.point(a.x + abx * t, a.y + aby * t), t };
     }
 
-    // Nearest point lying ON any polygon's boundary edge, within pixel
-    // tolerance of `latlng` — snapping is done in screen space so it works
-    // the same regardless of zoom level.
-    function findNearestPolygonEdgePoint(latlng) {
+    // Nearest point lying ON a single given ring's edges, within pixel
+    // tolerance of `latlng`. Used both by findNearestPolygonEdgePoint (which
+    // searches every polygon) and, critically, to test a potential close
+    // against ONE specific ring unambiguously — see handleSmartSplitClick.
+    function findEdgePointOnRing(latlng, ring) {
       const clickPt = map.latLngToContainerPoint(latlng);
       let best = null;
-      forEachPolygonSubLayer((sub) => {
-        const rawRings = sub.getLatLngs();
-        const ring = Array.isArray(rawRings[0]) ? rawRings[0] : rawRings;
-        for (let i = 0; i < ring.length; i++) {
-          const a = map.latLngToContainerPoint(ring[i]);
-          const b = map.latLngToContainerPoint(ring[(i + 1) % ring.length]);
-          const { point, t } = projectPointOnSegment(clickPt, a, b);
-          const dist = clickPt.distanceTo(point);
-          if (dist <= SNAP_TOLERANCE_PX && (!best || dist < best.dist)) {
-            best = { dist, edgeIndex: i, t, ring, sourceLayer: sub, latlng: map.containerPointToLatLng(point) };
-          }
+      for (let i = 0; i < ring.length; i++) {
+        const a = map.latLngToContainerPoint(ring[i]);
+        const b = map.latLngToContainerPoint(ring[(i + 1) % ring.length]);
+        const { point, t } = projectPointOnSegment(clickPt, a, b);
+        const dist = clickPt.distanceTo(point);
+        if (dist <= SNAP_TOLERANCE_PX && (!best || dist < best.dist)) {
+          best = { dist, edgeIndex: i, t, latlng: map.containerPointToLatLng(point) };
         }
-      });
+      }
       return best;
     }
 
-    function handleSmartSplitClick(latlng) {
-      const snap = findNearestPolygonEdgePoint(latlng);
+    // A polygon's ring for split purposes is NOT always its raw rendered
+    // latlngs: once a plot has been carved out of it, the boundary actually
+    // available for the next split has to route around that plot instead
+    // of cutting through the parcel's original corner there — otherwise the
+    // auto-filled arc between a later split's entry/exit silently retraces
+    // the stale original edge, producing a new plot that overlaps and hides
+    // the one just carved. `sub.__workingRing` (set in splitConfirm below)
+    // tracks that shrunk boundary; it lazily starts as the polygon's own
+    // rendered ring and is never used to change what's actually drawn.
+    function getPolygonRing(sub) {
+      if (!sub.__workingRing) {
+        const rawRings = sub.getLatLngs();
+        sub.__workingRing = Array.isArray(rawRings[0]) ? rawRings[0] : rawRings;
+      }
+      return sub.__workingRing;
+    }
 
+    // Nearest point lying ON any polygon's boundary edge (land parcels AND
+    // previously drawn plots), within pixel tolerance of `latlng` —
+    // snapping is done in screen space so it works the same regardless of
+    // zoom level. A plot carved from a parcel shares some of its boundary
+    // points with that parcel, so more than one polygon can legitimately
+    // match the same spot; this always returns the literally nearest one.
+    // `options` is forwarded to forEachPolygonSubLayer — see its
+    // `excludeDrawnFeatures` doc there.
+    function findNearestPolygonEdgePoint(latlng, options) {
+      let best = null;
+      forEachPolygonSubLayer((sub) => {
+        const ring = getPolygonRing(sub);
+        const hit = findEdgePointOnRing(latlng, ring);
+        if (hit && (!best || hit.dist < best.dist)) {
+          best = { ...hit, ring, sourceLayer: sub };
+        }
+      }, options);
+      return best;
+    }
+
+    // Entry/exit — the points that decide WHICH polygon is being
+    // subdivided — must never resolve to a plot this app itself drew. See
+    // the big comment on forEachPolygonSubLayer for why.
+    function findNearestParcelEdgePoint(latlng) {
+      return findNearestPolygonEdgePoint(latlng, { excludeDrawnFeatures: true });
+    }
+
+    function handleSmartSplitClick(latlng) {
       if (!smartSplit) {
+        const snap = findNearestParcelEdgePoint(latlng);
         if (!snap) {
           alert('Click on the edge of an existing polygon (a land parcel) to start.');
           return;
@@ -1859,14 +2403,26 @@
         return;
       }
 
-      if (snap && snap.sourceLayer === smartSplit.sourceLayer) {
-        // Reconnected to the same parcel's boundary — close the shape here.
-        smartSplit.exit = snap;
+      // Test the close against the SPECIFIC ring this split started on —
+      // not a generic "nearest polygon anywhere" search. A shared vertex
+      // can sit on both the parcel's ring and an adjoining plot's ring at
+      // the exact same spot; if closing picked whichever polygon happens to
+      // be nearest, it could silently resolve to a different polygon than
+      // the one we started on, fail the close check, and keep the chain
+      // open — producing a wrong, overgrown shape instead of a clean plot.
+      const closeSnap = findEdgePointOnRing(latlng, smartSplit.ring);
+      if (closeSnap) {
+        smartSplit.exit = { ...closeSnap, ring: smartSplit.ring, sourceLayer: smartSplit.sourceLayer };
         finishSmartSplit();
         return;
       }
 
-      drawingPoints.push(latlng);
+      // Not closing. Still reuse an existing vertex/edge point from ANY
+      // polygon (parcel or another plot) if this click lands on one, so a
+      // shared boundary with a neighboring plot stays exactly aligned
+      // instead of drifting into a disconnected freehand point.
+      const reuse = findNearestPolygonEdgePoint(latlng);
+      drawingPoints.push(reuse ? reuse.latlng : latlng);
       redrawSmartSplitPreview();
     }
 
@@ -1977,39 +2533,101 @@
     document.getElementById('splitConfirm').addEventListener('click', () => {
       const choice = Number(document.querySelector('input[name="splitChoice"]:checked').value);
       const chosenRing = smartSplitCandidates[choice];
+      // The OTHER candidate is exactly "the source polygon minus the plot
+      // just carved out" — entry/exit split its boundary into two arcs, and
+      // the hand-drawn chain is the new shared edge between them, so the
+      // two candidates partition the source polygon with no gap or overlap.
+      // Shrinking the source's working ring to that complement means the
+      // NEXT split against it automatically walks along this plot's real
+      // edge instead of the original (now partly claimed) boundary.
+      const remainingRing = smartSplitCandidates[1 - choice];
+      const sourceLayer = smartSplit.sourceLayer;
       resetSmartSplit();
+      sourceLayer.__workingRing = remainingRing;
       submitDrawnFeature(chosenRing.map((p) => [p.lng, p.lat]), 'Polygon');
     });
 
     function selectFeaturesInBounds(bounds) {
-      const entry = getActiveVectorEntry();
-      if (!entry) return;
-      entry.layer.eachLayer((leafletLayer) => {
-        const hit = leafletLayer.getLatLng
+      const boundsHit = (leafletLayer) =>
+        leafletLayer.getLatLng
           ? bounds.contains(leafletLayer.getLatLng())
           : leafletLayer.getBounds && bounds.intersects(leafletLayer.getBounds());
-        if (!hit) return;
-        if (!entry.selected.has(leafletLayer.__fidx)) {
-          entry.selected.add(leafletLayer.__fidx);
-          applyFeatureStyle(leafletLayer, true);
-        }
+
+      // Active imported vector layer — unchanged from before.
+      const vectorEntry = addedLayers.find((l) => l.id === activeLayerId && l.type === 'vector');
+      if (vectorEntry) {
+        vectorEntry.layer.eachLayer((leafletLayer) => {
+          if (!boundsHit(leafletLayer)) return;
+          if (!vectorEntry.selected.has(leafletLayer.__fidx)) {
+            vectorEntry.selected.add(leafletLayer.__fidx);
+            applyFeatureStyle(leafletLayer, true);
+          }
+        });
+      }
+
+      // GIS/survey features (the "Survey Features" and "Drawn Features"
+      // layers) — not tied to an "active layer" the way vector editing is,
+      // so every visible survey-features layer is checked regardless of
+      // which one (if any) is active.
+      addedLayers.forEach((layerEntry) => {
+        if (!layerEntry.visible || layerEntry.type !== 'survey-features') return;
+        layerEntry.layer.eachLayer((leafletLayer) => {
+          if (selectedGisLayers.has(leafletLayer) || !boundsHit(leafletLayer)) return;
+          const tag = leafletLayer.__gisTag;
+          const geomType = tag && tag.location && tag.location.type;
+          const normalStyle = applyGisGroupSelectedStyle(leafletLayer, geomType);
+          selectedGisLayers.set(leafletLayer, { normalStyle, entry: layerEntry, tag });
+        });
       });
+
       renderLayersPanel();
     }
 
-    document.getElementById('btnDeleteSelected').addEventListener('click', () => {
-      const entry = getActiveVectorEntry();
-      if (!entry) return;
-      if (entry.selected.size === 0) {
-        alert('No features selected on the active layer. Use the select tools first.');
+    document.getElementById('btnDeleteSelected').addEventListener('click', async () => {
+      const vectorEntry = addedLayers.find((l) => l.id === activeLayerId && l.type === 'vector');
+      const vectorCount = vectorEntry ? vectorEntry.selected.size : 0;
+      const gisCount = selectedGisLayers.size;
+
+      if (vectorCount === 0 && gisCount === 0) {
+        alert('No features selected. Use the select tools first.');
         return;
       }
-      const confirmed = confirm(
-        `Delete ${entry.selected.size} selected feature(s) from "${entry.label}"?\n\n` +
-          'This only changes the copy open in the app — the original file on disk is left untouched. ' +
-          'Use Export to save the result as a new file.'
-      );
-      if (confirmed) deleteSelectedFeatures(entry);
+
+      const parts = [];
+      if (vectorCount > 0) parts.push(`${vectorCount} vector feature(s) from "${vectorEntry.label}" (local copy only — the source file is untouched)`);
+      if (gisCount > 0) parts.push(`${gisCount} GIS feature(s) (deleted from the server — cannot be undone)`);
+      const confirmed = confirm(`Delete:\n\n${parts.join('\n')}`);
+      if (!confirmed) return;
+
+      if (vectorCount > 0) deleteSelectedFeatures(vectorEntry);
+
+      if (gisCount > 0) {
+        // Same endpoint/contract as the single-feature delete in the
+        // Property Details panel: DELETE /survey/deleteFeature/:id per tag.
+        const failures = [];
+        for (const [layer, { entry, tag }] of [...selectedGisLayers]) {
+          if (!tag || !tag._id) {
+            selectedGisLayers.delete(layer);
+            continue;
+          }
+          try {
+            const res = await authFetch(`/survey/deleteFeature/${tag._id}`, { method: 'DELETE' });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.message || `Delete failed (${res.status})`);
+            }
+            entry.layer.removeLayer(layer);
+            selectedGisLayers.delete(layer);
+          } catch (err) {
+            console.error('Failed to delete GIS feature', tag._id, err);
+            failures.push(`${tag.gisNumber || tag._id}: ${err.message}`);
+          }
+        }
+        renderLayersPanel();
+        if (failures.length > 0) {
+          alert(`${failures.length} feature(s) could not be deleted:\n\n${failures.join('\n')}`);
+        }
+      }
     });
 
     // ---------- Raster import / export ----------
@@ -2034,6 +2652,7 @@
         icon: 'bi-image',
         layer,
         visible: true,
+        opacity: 1,
       });
 
       if (result.bounds) {
@@ -2044,30 +2663,720 @@
       return entry;
     }
 
-    // ---------- Georeferencer ----------
-    // Runs in its own window (src/georeferencer.html) so it behaves like a
-    // real tool window rather than a modal glued to the main canvas. This
-    // window just opens it and listens for the finished result.
+    // ---------- Georeferencer: rubber-sheet, live, on the main map ----------
+    // Glued directly to the main canvas, not a separate window or even a
+    // separate thumbnail: the image appears ON THE MAP right away (a plain
+    // move/rotate/scale "base" transform, like dropping a photo onto a
+    // table), and control points are added by clicking the IMAGE ITSELF
+    // where it already sits — the pin lands exactly where you clicked, not
+    // somewhere arbitrary you then have to go find and drag.
+    //
+    // Math: a base similarity transform (center + rotation + uniform scale)
+    // covers the WHOLE image sanely from the start. Control points refine
+    // it by fitting a Thin Plate Spline to each point's DISPLACEMENT from
+    // where the base transform alone would have put it — not to its raw
+    // lat/lon directly. That's the fix for the wild bulging/curving TPS
+    // produces when fit directly to absolute coordinates with only a few
+    // (or clustered) points: its r²·log(r²) kernel has no bound on how far
+    // it swings outside the data, so anywhere far from your sparse control
+    // points could warp nonsensically. A small, bounded DISPLACEMENT field
+    // added on top of an already-sane base transform never has that
+    // problem — far from any control point, the displacement decays and
+    // you're just left with the base transform, exactly as expected. Locked
+    // points simply have dragging disabled; TPS's exact-interpolation
+    // property keeps them fixed on its own while everything else reshapes
+    // around them, with no separate lock-math needed.
 
-    document.getElementById('btnGeoreference').addEventListener('click', () => {
-      window.gisAPI.georefOpenWindow();
+    function tpsKernel(r2) {
+      return r2 <= 0 ? 0 : r2 * Math.log(r2);
+    }
+
+    function solveLinearSystem(A, b) {
+      const n = A.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < n; col++) {
+        let pivot = col;
+        for (let r = col + 1; r < n; r++) {
+          if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+        }
+        [M[col], M[pivot]] = [M[pivot], M[col]];
+        const pv = M[col][col];
+        if (Math.abs(pv) < 1e-12) continue; // degenerate (e.g. collinear points) — best effort
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const factor = M[r][col] / pv;
+          for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
+        }
+      }
+      return M.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
+    }
+
+    // points: [{x, y, lat, lon}] in source-image pixel coordinates — `lat`/
+    // `lon` here are already DISPLACEMENTS from the base transform, not
+    // absolute coordinates (see big comment above).
+    function buildTps(points) {
+      const k = points.length;
+      const K = points.map((pi) =>
+        points.map((pj) => tpsKernel((pi.x - pj.x) ** 2 + (pi.y - pj.y) ** 2)).concat([1, pi.x, pi.y])
+      );
+      const zerosRow = () => new Array(k).fill(0).concat([0, 0, 0]);
+      const row1 = zerosRow();
+      const rowx = points.map((p) => p.x).concat([0, 0, 0]);
+      const rowy = points.map((p) => p.y).concat([0, 0, 0]);
+      const A = [...K, row1, rowx, rowy];
+      const bLat = points.map((p) => p.lat).concat([0, 0, 0]);
+      const bLon = points.map((p) => p.lon).concat([0, 0, 0]);
+      return { points, wLat: solveLinearSystem(A, bLat), wLon: solveLinearSystem(A, bLon) };
+    }
+
+    function tpsEval(tps, x, y) {
+      const { points, wLat, wLon } = tps;
+      const k = points.length;
+      let lat = wLat[k] + wLat[k + 1] * x + wLat[k + 2] * y;
+      let lon = wLon[k] + wLon[k + 1] * x + wLon[k + 2] * y;
+      for (let i = 0; i < k; i++) {
+        const u = tpsKernel((x - points[i].x) ** 2 + (y - points[i].y) ** 2);
+        lat += wLat[i] * u;
+        lon += wLon[i] * u;
+      }
+      return { lat, lon };
+    }
+
+    // ---------- Base transform: center + rotation + uniform scale ----------
+    // Maps a source-image pixel to lat/lon using ONLY move/rotate/scale —
+    // no control points. This is what's shown the instant the image is
+    // opened (and everywhere far from any control point afterward), so the
+    // whole image always looks sane even before any rubber-sheet
+    // refinement exists. `rotationDeg` is clockwise, 0 = image "up" points
+    // geographic north.
+    const METERS_PER_DEG_LAT = 111320;
+    function metersPerDegLon(lat) {
+      return METERS_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
+    }
+
+    function baseTransformLatLng(base, imageSize, px, py) {
+      const dxPix = px - imageSize.width / 2;
+      const dyPix = py - imageSize.height / 2;
+      const localEast = dxPix * base.metersPerPixel;
+      const localNorth = -dyPix * base.metersPerPixel;
+      const theta = (base.rotationDeg * Math.PI) / 180;
+      const east = localEast * Math.cos(theta) + localNorth * Math.sin(theta);
+      const north = -localEast * Math.sin(theta) + localNorth * Math.cos(theta);
+      return {
+        lat: base.centerLat + north / METERS_PER_DEG_LAT,
+        lon: base.centerLng + east / metersPerDegLon(base.centerLat),
+      };
+    }
+
+    // Inverse of the above: given a point clicked ON THE MAP, which source
+    // pixel does it correspond to (per the base transform)? Used so a new
+    // control point's pin appears exactly where you clicked — never a
+    // made-up/arbitrary position you then have to drag into place.
+    function baseTransformInverse(base, imageSize, lat, lon) {
+      const north = (lat - base.centerLat) * METERS_PER_DEG_LAT;
+      const east = (lon - base.centerLng) * metersPerDegLon(base.centerLat);
+      const theta = (base.rotationDeg * Math.PI) / 180;
+      const localEast = east * Math.cos(theta) - north * Math.sin(theta);
+      const localNorth = east * Math.sin(theta) + north * Math.cos(theta);
+      return {
+        px: localEast / base.metersPerPixel + imageSize.width / 2,
+        py: -localNorth / base.metersPerPixel + imageSize.height / 2,
+      };
+    }
+
+    function localMetersFromCenter(base, lat, lon) {
+      return {
+        east: (lon - base.centerLng) * metersPerDegLon(base.centerLat),
+        north: (lat - base.centerLat) * METERS_PER_DEG_LAT,
+      };
+    }
+
+    // Affine-texture-mapped triangle: draws the part of `img` inside source
+    // triangle s0,s1,s2 warped into destination triangle d0,d1,d2. Standard
+    // technique for rendering a piecewise (mesh-approximated) non-linear
+    // warp on a 2D canvas.
+    function drawWarpTriangle(ctx, img, s0, s1, s2, d0, d1, d2) {
+      const denom = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y);
+      if (Math.abs(denom) < 1e-9) return;
+      const a = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / denom;
+      const b = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / denom;
+      const c = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / denom;
+      const d = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / denom;
+      const e = (d0.x * (s1.x * s2.y - s2.x * s1.y) + d1.x * (s2.x * s0.y - s0.x * s2.y) + d2.x * (s0.x * s1.y - s1.x * s0.y)) / denom;
+      const f = (d0.y * (s1.x * s2.y - s2.x * s1.y) + d1.y * (s2.x * s0.y - s0.x * s2.y) + d2.y * (s0.x * s1.y - s1.x * s0.y)) / denom;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(d0.x, d0.y);
+      ctx.lineTo(d1.x, d1.y);
+      ctx.lineTo(d2.x, d2.y);
+      ctx.closePath();
+      ctx.clip();
+      ctx.transform(a, b, c, d, e, f);
+      ctx.drawImage(img, 0, 0);
+      ctx.restore();
+    }
+
+    // Leaflet layer that live-renders the source image warped onto the map
+    // via a supplied pixel -> {lat,lon} transform function, re-projecting a
+    // pixel-space grid every redraw. Also doubles as the permanent map
+    // layer once finalized (see setOpacity) — the warp generally isn't an
+    // axis-aligned rectangle, so flattening to a plain L.imageOverlay isn't
+    // an option the way it is for GCP-free raster imports.
+    const GEOREF_GRID = 20;
+    const RubberSheetLayer = L.Layer.extend({
+      initialize(img, imageSize, options) {
+        this._img = img;
+        this._imageSize = imageSize;
+        this._transformFn = null;
+        this._opacity = 1;
+        L.setOptions(this, options);
+        // _draw() bails out while the image hasn't finished decoding yet
+        // (img.complete === false right after setting .src) — without
+        // this, the layer would just sit blank until some unrelated
+        // moveend/zoomend (e.g. the user dragging the map) happened to
+        // trigger another _reset()/_draw() call later on.
+        img.addEventListener('load', () => { if (this._map) this._draw(); });
+      },
+      setTransformFn(fn) {
+        this._transformFn = fn;
+        if (this._map) this._draw();
+      },
+      setOpacity(opacity) {
+        this._opacity = opacity;
+        if (this._canvas) this._canvas.style.opacity = opacity;
+      },
+      onAdd(map) {
+        this._map = map;
+        const pane = this.options.pane ? map.getPane(this.options.pane) : map.getPanes().overlayPane;
+        this._canvas = L.DomUtil.create('canvas', 'rubbersheet-canvas', pane);
+        this._canvas.style.position = 'absolute';
+        this._canvas.style.opacity = this._opacity;
+        this._onReset = () => this._reset();
+        map.on('moveend zoomend resize', this._onReset);
+        this._reset();
+      },
+      onRemove(map) {
+        L.DomUtil.remove(this._canvas);
+        map.off('moveend zoomend resize', this._onReset);
+      },
+      redraw() { this._draw(); },
+      _reset() {
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+        this._draw();
+      },
+      _draw() {
+        const ctx = this._canvas.getContext('2d');
+        ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+        if (!this._transformFn || !this._img.complete) return;
+        const map = this._map;
+        const { width, height } = this._imageSize;
+        const grid = [];
+        for (let gy = 0; gy <= GEOREF_GRID; gy++) {
+          const row = [];
+          for (let gx = 0; gx <= GEOREF_GRID; gx++) {
+            const sx = (gx / GEOREF_GRID) * width;
+            const sy = (gy / GEOREF_GRID) * height;
+            const { lat, lon } = this._transformFn(sx, sy);
+            const pt = map.latLngToContainerPoint([lat, lon]);
+            row.push({ sx, sy, x: pt.x, y: pt.y });
+          }
+          grid.push(row);
+        }
+        for (let gy = 0; gy < GEOREF_GRID; gy++) {
+          for (let gx = 0; gx < GEOREF_GRID; gx++) {
+            const p00 = grid[gy][gx], p10 = grid[gy][gx + 1], p01 = grid[gy + 1][gx], p11 = grid[gy + 1][gx + 1];
+            drawWarpTriangle(
+              ctx, this._img,
+              { x: p00.sx, y: p00.sy }, { x: p10.sx, y: p10.sy }, { x: p01.sx, y: p01.sy },
+              p00, p10, p01
+            );
+            drawWarpTriangle(
+              ctx, this._img,
+              { x: p10.sx, y: p10.sy }, { x: p11.sx, y: p11.sy }, { x: p01.sx, y: p01.sy },
+              p10, p11, p01
+            );
+          }
+        }
+      },
     });
 
-    window.gisAPI.onGeorefResult((result) => {
+    function gcpMarkerIcon(index, locked) {
+      return L.divIcon({
+        className: '', html: `<div class="gcp-marker-icon${locked ? ' locked' : ''}">${index + 1}</div>`,
+        iconSize: [18, 18], iconAnchor: [9, 9],
+      });
+    }
+    function handleMarkerIcon(iconClass) {
+      return L.divIcon({
+        // Same 18x18/anchor-9,9 as gcpMarkerIcon — the inner div's actual
+        // CSS box is 18x18 regardless, so the iconSize/iconAnchor Leaflet
+        // positions it by must match that exactly or the visible icon sits
+        // off-center from where Leaflet thinks the marker's point is.
+        className: '', html: `<div class="gcp-marker-icon georef-handle"><i class="bi ${iconClass}"></i></div>`,
+        iconSize: [18, 18], iconAnchor: [9, 9],
+      });
+    }
+
+    // { imagePath, imageName, imageSize, base: {centerLat,centerLng,rotationDeg,metersPerPixel},
+    //   points: [{pixelX,pixelY,marker,locked}], addingPoints, layerPaneId, paneName, rubberLayer,
+    //   centerHandle, rotateHandle, scaleHandle }
+    let georefState = null;
+
+    document.getElementById('btnGeoreference').addEventListener('click', startGeoreferencing);
+
+    async function startGeoreferencing() {
+      const result = await window.gisAPI.openGeorefImage();
+      if (!result) return;
+
+      cancelGeoreferencing(); // clean up any previous in-progress session
+
       const { id, paneName } = createLayerPane();
-      const layer = L.imageOverlay(result.pngDataUrl, result.bounds, { opacity: 1, pane: paneName });
-      registerLayerEntry({
-        id,
+      const img = new Image();
+      img.src = result.pngDataUrl;
+      const imageSize = { width: result.width, height: result.height };
+
+      // Initial placement: centered on the current view, sized to roughly
+      // a quarter of the visible map — not placed via any arbitrary pixel
+      // guess, just "big enough to grab and adjust immediately."
+      const bounds = map.getBounds();
+      const viewportMeters = map.distance(bounds.getSouthWest(), bounds.getNorthEast());
+      const metersPerPixel = (viewportMeters * 0.25) / imageSize.width;
+      const center = map.getCenter();
+
+      georefState = {
+        imagePath: result.filePath,
+        imageName: result.name,
+        imageSize,
+        base: { centerLat: center.lat, centerLng: center.lng, rotationDeg: 0, metersPerPixel },
+        points: [],
+        addingPoints: false,
+        layerPaneId: id,
         paneName,
+        rubberLayer: new RubberSheetLayer(img, imageSize, { pane: paneName }),
+      };
+      georefState.rubberLayer.addTo(map);
+      createGeorefHandles();
+      updateGeorefTransform();
+
+      document.getElementById('georefPanel').hidden = false;
+      document.getElementById('georefError').hidden = true;
+      document.getElementById('georefAddPointCheckbox').checked = false;
+      document.getElementById('georefVisibleToggle').checked = true;
+      document.getElementById('georefOpacitySlider').value = 100;
+      document.getElementById('georefOpacityValue').textContent = '100%';
+      renderGeorefTable();
+    }
+
+    // The three "whole image" handles: drag the center to move, the top
+    // handle to rotate (around the center, radius unchanged), the corner
+    // handle to resize (uniform scale, angle unchanged). Each is a plain
+    // Leaflet marker — simplest way to get free, correct drag-on-a-real-map
+    // behavior without hand-rolling hit-testing against the warped canvas.
+    function createGeorefHandles() {
+      const { base, imageSize } = georefState;
+      const centerLatLng = [base.centerLat, base.centerLng];
+      const rotatePt = baseTransformLatLng(base, imageSize, imageSize.width / 2, -0.15 * imageSize.height);
+      const scalePt = baseTransformLatLng(base, imageSize, imageSize.width, imageSize.height);
+
+      georefState.centerHandle = L.marker(centerLatLng, {
+        draggable: true, icon: handleMarkerIcon('bi-arrows-move'),
+      }).addTo(map);
+      georefState.rotateHandle = L.marker([rotatePt.lat, rotatePt.lon], {
+        draggable: true, icon: handleMarkerIcon('bi-arrow-clockwise'),
+      }).addTo(map);
+      georefState.scaleHandle = L.marker([scalePt.lat, scalePt.lon], {
+        draggable: true, icon: handleMarkerIcon('bi-arrows-angle-expand'),
+      }).addTo(map);
+
+      georefState.centerHandle.on('drag', () => {
+        const ll = georefState.centerHandle.getLatLng();
+        georefState.base.centerLat = ll.lat;
+        georefState.base.centerLng = ll.lng;
+        repositionGeorefHandles(/* skipCenter */ true);
+        updateGeorefTransform();
+      });
+      georefState.rotateHandle.on('drag', () => {
+        const ll = georefState.rotateHandle.getLatLng();
+        const { east, north } = localMetersFromCenter(georefState.base, ll.lat, ll.lng);
+        georefState.base.rotationDeg = (Math.atan2(east, north) * 180) / Math.PI;
+        repositionGeorefHandles(false, /* skipRotate */ true);
+        updateGeorefTransform();
+      });
+      georefState.scaleHandle.on('drag', () => {
+        const ll = georefState.scaleHandle.getLatLng();
+        const { east, north } = localMetersFromCenter(georefState.base, ll.lat, ll.lng);
+        const distM = Math.hypot(east, north);
+        const halfDiagPix = Math.hypot(georefState.imageSize.width, georefState.imageSize.height) / 2;
+        if (halfDiagPix > 0) georefState.base.metersPerPixel = Math.max(distM / halfDiagPix, 1e-6);
+        repositionGeorefHandles(false, false, /* skipScale */ true);
+        updateGeorefTransform();
+      });
+    }
+
+    // Positions the three handles from the CURRENT live transform (base +
+    // any TPS correction) rather than the raw base alone — so they keep
+    // visually tracking wherever the image is actually rendered even while
+    // disabled (anchored/locked), instead of freezing at a stale position
+    // and appearing to "stop following" the image.
+    function currentGeorefTransformFn() {
+      const { base, imageSize, rubberLayer } = georefState;
+      return rubberLayer._transformFn || ((px, py) => baseTransformLatLng(base, imageSize, px, py));
+    }
+
+    function repositionGeorefHandles(skipCenter, skipRotate, skipScale) {
+      const { imageSize } = georefState;
+      const fn = currentGeorefTransformFn();
+      if (!skipCenter) {
+        const p = fn(imageSize.width / 2, imageSize.height / 2);
+        georefState.centerHandle.setLatLng([p.lat, p.lon]);
+      }
+      if (!skipRotate) {
+        const p = fn(imageSize.width / 2, -0.15 * imageSize.height);
+        georefState.rotateHandle.setLatLng([p.lat, p.lon]);
+      }
+      if (!skipScale) {
+        const p = fn(imageSize.width, imageSize.height);
+        georefState.scaleHandle.setLatLng([p.lat, p.lon]);
+      }
+    }
+
+    // Recomputes the combined (base + control-point-displacement) transform
+    // and redraws. Called after any handle drag, any control-point drag, or
+    // a lock/unlock/add/remove.
+    //
+    // Whether a control-point drag warps the image LOCALLY or just MOVES
+    // the whole thing depends on whether an anchor exists: with no locked
+    // point yet, there's nothing to rubber-sheet against, so dragging any
+    // point is just a convenient way to reposition the entire image (same
+    // as dragging the center handle) — see addGeorefPoint's drag handler.
+    // Once at least one point is locked (pinned as an anchor), dragging the
+    // others performs the actual local TPS correction, with locked points
+    // staying exactly put.
+    function georefHasAnchor() {
+      return georefState.points.some((p) => p.locked);
+    }
+
+    // Mirrors GeoAlignProject's cadUvToWarpedLatLng tiering: plain TPS is
+    // singular/undefined with fewer than 3 control points, which is why an
+    // anchor used to silently do nothing unless 3 points already existed —
+    // this covers 1 and 2 points with the same simpler formulas GeoAlign
+    // uses instead, so locking the very FIRST point already takes effect.
+    // ctrl: [{x, y, dLat, dLon}] in source-image pixel coordinates.
+    function buildGeorefDisplacementField(ctrl) {
+      if (ctrl.length === 0) return () => ({ lat: 0, lon: 0 });
+      if (ctrl.length === 1) {
+        const c = ctrl[0];
+        const diag = Math.hypot(georefState.imageSize.width, georefState.imageSize.height);
+        const sigma2 = 0.18 * diag * diag;
+        return (px, py) => {
+          const r2 = (px - c.x) ** 2 + (py - c.y) ** 2;
+          const w = Math.exp(-r2 / sigma2);
+          return { lat: c.dLat * w, lon: c.dLon * w };
+        };
+      }
+      if (ctrl.length === 2) {
+        const [c0, c1] = ctrl;
+        const dx = c1.x - c0.x, dy = c1.y - c0.y;
+        const len2 = dx * dx + dy * dy;
+        return (px, py) => {
+          if (len2 < 1e-6) return { lat: c1.dLat, lon: c1.dLon };
+          const t = Math.max(-0.5, Math.min(1.5, ((px - c0.x) * dx + (py - c0.y) * dy) / len2));
+          return { lat: c0.dLat * (1 - t) + c1.dLat * t, lon: c0.dLon * (1 - t) + c1.dLon * t };
+        };
+      }
+      const tps = buildTps(ctrl.map((c) => ({ x: c.x, y: c.y, lat: c.dLat, lon: c.dLon })));
+      return (px, py) => tpsEval(tps, px, py);
+    }
+
+    // Renders base + however every CURRENT point's position deviates from
+    // it — always, regardless of lock state. Earlier versions switched
+    // back to a pure base-only render whenever no point was locked
+    // (including right after unlocking), which meant any rubber-sheet
+    // correction a lock had just applied got discarded the instant you
+    // unlocked — a real bug, not intended behavior. Locking only changes
+    // what DRAGGING does (see addGeorefPoint and georefHasAnchor's doc
+    // comment); it was never meant to gate whether corrections are kept.
+    function updateGeorefTransform() {
+      if (!georefState) return;
+      const { base, imageSize, points } = georefState;
+      const baseFn = (px, py) => baseTransformLatLng(base, imageSize, px, py);
+      if (points.length === 0) {
+        georefState.rubberLayer.setTransformFn(baseFn);
+      } else {
+        const ctrl = points.map((p) => {
+          const ll = p.marker.getLatLng();
+          const b = baseFn(p.pixelX, p.pixelY);
+          return { x: p.pixelX, y: p.pixelY, dLat: ll.lat - b.lat, dLon: ll.lng - b.lon };
+        });
+        const field = buildGeorefDisplacementField(ctrl);
+        georefState.rubberLayer.setTransformFn((px, py) => {
+          const b = baseFn(px, py);
+          const d = field(px, py);
+          return { lat: b.lat + d.lat, lon: b.lon + d.lon };
+        });
+      }
+      repositionGeorefHandles(false, false, false);
+      updateGeorefHandlesInteractivity();
+    }
+
+    // Once an anchor exists, dragging the move/rotate/scale handles would
+    // shift `base` while the locked point's own exact-interpolation
+    // constraint keeps pinning the image at its actual real-world spot —
+    // the handles would visibly drift away from the image rather than
+    // move it. Disabled (and dimmed) while locked; fine-tune with CRS
+    // points instead once locked in.
+    function updateGeorefHandlesInteractivity() {
+      const enabled = !georefHasAnchor();
+      [georefState.centerHandle, georefState.rotateHandle, georefState.scaleHandle].forEach((h) => {
+        if (!h) return;
+        h.dragging[enabled ? 'enable' : 'disable']();
+        const el = h.getElement();
+        if (el) el.style.opacity = enabled ? '' : '0.35';
+      });
+    }
+
+    // Shifts the whole base transform (and every other existing point/
+    // handle along with it) by the same delta a point was just dragged by
+    // — used while no point is locked yet, so dragging ANY point moves the
+    // image as a unit (preserving whatever correction already existed)
+    // instead of locally re-warping around no fixed anchor at all.
+    function moveWholeGeorefImage(dLat, dLng, excludeMarker) {
+      const { base, points } = georefState;
+      base.centerLat += dLat;
+      base.centerLng += dLng;
+      points.forEach((p) => {
+        if (p.marker === excludeMarker) return;
+        const ll = p.marker.getLatLng();
+        p.marker.setLatLng([ll.lat + dLat, ll.lng + dLng]);
+      });
+    }
+
+    // "Add CRS Points" toggle: while checked, EVERY map click places a
+    // point exactly there (pixel found by inverting the base transform) —
+    // never an auto-placed/arbitrary position — and stays on so several
+    // points can be added in a row without re-arming before each one.
+    // Toggle it off (or close the panel) to go back to normal map
+    // panning/handle-dragging.
+    document.getElementById('georefAddPointCheckbox').addEventListener('change', (e) => {
+      if (!georefState) return;
+      georefState.addingPoints = e.target.checked;
+      // Same crosshair cursor the draw tools use — signals "clicking here
+      // places a point" instead of the default pan/grab cursor.
+      map.getContainer().classList.toggle('drawing-mode', georefState.addingPoints);
+    });
+
+    map.on('click', (e) => {
+      if (!georefState || !georefState.addingPoints) return;
+      const { px, py } = baseTransformInverse(georefState.base, georefState.imageSize, e.latlng.lat, e.latlng.lng);
+      addGeorefPoint(px, py, e.latlng.lat, e.latlng.lng);
+    });
+
+    document.getElementById('georefVisibleToggle').addEventListener('change', (e) => {
+      if (!georefState) return;
+      if (e.target.checked) {
+        map.addLayer(georefState.rubberLayer);
+      } else {
+        map.removeLayer(georefState.rubberLayer);
+      }
+    });
+
+    document.getElementById('georefOpacitySlider').addEventListener('input', (e) => {
+      if (!georefState) return;
+      const opacity = Number(e.target.value) / 100;
+      georefState.rubberLayer.setOpacity(opacity);
+      document.getElementById('georefOpacityValue').textContent = `${e.target.value}%`;
+    });
+
+    function addGeorefPoint(pixelX, pixelY, lat, lon) {
+      const index = georefState.points.length;
+      const marker = L.marker([lat, lon], {
+        draggable: true,
+        icon: gcpMarkerIcon(index, false),
+      }).addTo(map);
+
+      // Snapshotted at drag start so the whole-image-move case (see
+      // moveWholeGeorefImage) can compute one clean delta from the
+      // original position rather than accumulating per-event drift.
+      let dragStartLatLng = null;
+      marker.on('dragstart', () => { dragStartLatLng = marker.getLatLng(); });
+      marker.on('drag', () => {
+        if (!georefHasAnchor()) {
+          const cur = marker.getLatLng();
+          moveWholeGeorefImage(cur.lat - dragStartLatLng.lat, cur.lng - dragStartLatLng.lng, marker);
+          dragStartLatLng = cur;
+        }
+        // Always goes through the shared recompute — with no anchor this
+        // still renders base + each point's (unchanged, since they all
+        // just shifted together) displacement, so any correction already
+        // applied survives a whole-image move intact instead of being
+        // dropped in favor of a flattened base-only render.
+        updateGeorefTransform();
+        renderGeorefTable();
+      });
+      marker.on('dragend', () => { dragStartLatLng = null; renderGeorefTable(); });
+
+      georefState.points.push({ pixelX, pixelY, marker, locked: false });
+      renderGeorefTable();
+      updateGeorefTransform();
+    }
+
+    function removeGeorefPoint(i) {
+      map.removeLayer(georefState.points[i].marker);
+      georefState.points.splice(i, 1);
+      georefState.points.forEach((p, idx) => p.marker.setIcon(gcpMarkerIcon(idx, p.locked)));
+      renderGeorefTable();
+      updateGeorefTransform();
+    }
+
+    function toggleGeorefLock(i) {
+      const p = georefState.points[i];
+      p.locked = !p.locked;
+      p.marker.dragging[p.locked ? 'disable' : 'enable']();
+      p.marker.setIcon(gcpMarkerIcon(i, p.locked));
+      renderGeorefTable();
+      // Locking/unlocking changes which MODE dragging other points is in
+      // (move-the-whole-image vs. local rubber-sheet warp around this
+      // anchor) — recompute right away so the preview reflects it even
+      // before the next drag.
+      updateGeorefTransform();
+    }
+
+    function renderGeorefTable() {
+      const body = document.getElementById('georefGcpBody');
+      body.innerHTML = georefState.points
+        .map((p, i) => {
+          const ll = p.marker.getLatLng();
+          return `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</td>
+          <td><button class="georef-gcp-lock-btn${p.locked ? ' locked' : ''}" data-georef-lock="${i}" title="${p.locked ? 'Unlock' : 'Lock'} this point"><i class="bi ${p.locked ? 'bi-lock-fill' : 'bi-unlock'}"></i></button></td>
+          <td><button class="georef-gcp-remove-btn" data-georef-remove="${i}" title="Remove point"><i class="bi bi-x-lg"></i></button></td>
+        </tr>`;
+        })
+        .join('');
+
+      // Stopped explicitly (not just relied on the panel-wide
+      // disableClickPropagation) because this click, while "Add CRS
+      // Points" stays toggled on, was otherwise still reaching the map's
+      // own click handler and adding a stray new point at whatever map
+      // location happened to be under the button.
+      body.querySelectorAll('[data-georef-remove]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeGeorefPoint(Number(btn.dataset.georefRemove));
+        });
+      });
+      body.querySelectorAll('[data-georef-lock]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleGeorefLock(Number(btn.dataset.georefLock));
+        });
+      });
+    }
+
+    // Builds the GCP list used for the actual GDAL export. GDAL needs at
+    // least 3-4 GCPs to establish any transform at all, but our live
+    // preview can be meaningfully corrected with just 1 or 2 control
+    // points (the Gaussian-falloff/linear tiering in
+    // buildGeorefDisplacementField) — something GDAL's own warp options
+    // have no equivalent of. So rather than branching on point count, this
+    // always samples the 4 image corners through the CURRENT COMBINED
+    // transform (base + whatever correction is actually live on screen,
+    // via currentGeorefTransformFn) and adds the real control points on
+    // top — GDAL then fits its own transform through all of it, which
+    // reproduces what's actually shown instead of the plain base-only
+    // placement. This is also what fixes exporting the UPDATED rubber
+    // sheet rather than the original: previously, fewer than 3 placed
+    // points silently discarded any correction and exported the raw base
+    // transform's corners only.
+    function georefGcpsForExport() {
+      const { imageSize, points } = georefState;
+      const fn = currentGeorefTransformFn();
+      const corners = [[0, 0], [imageSize.width, 0], [imageSize.width, imageSize.height], [0, imageSize.height]].map(
+        ([px, py]) => {
+          const { lat, lon } = fn(px, py);
+          return { pixelX: px, pixelY: py, lat, lon };
+        }
+      );
+      const controlPoints = points.map((p) => {
+        const ll = p.marker.getLatLng();
+        return { pixelX: p.pixelX, pixelY: p.pixelY, lat: ll.lat, lon: ll.lng };
+      });
+      return [...corners, ...controlPoints];
+    }
+
+    // Tears down an in-progress (not yet added to the map) session — used
+    // both by Cancel and when starting a fresh session on top of one that
+    // was never finished.
+    function cancelGeoreferencing() {
+      if (!georefState) return;
+      georefState.points.forEach((p) => map.removeLayer(p.marker));
+      [georefState.centerHandle, georefState.rotateHandle, georefState.scaleHandle].forEach((h) => {
+        if (h) map.removeLayer(h);
+      });
+      map.removeLayer(georefState.rubberLayer);
+      const pane = map.getPane(georefState.paneName);
+      if (pane) pane.remove();
+      georefState = null;
+      document.getElementById('georefPanel').hidden = true;
+      map.getContainer().classList.remove('drawing-mode');
+    }
+
+    document.getElementById('georefPanelClose').addEventListener('click', cancelGeoreferencing);
+
+    document.getElementById('georefAddToMap').addEventListener('click', () => {
+      if (!georefState) return;
+      const order = Number(document.getElementById('georefOrderSelect').value);
+      const gcps = georefGcpsForExport();
+
+      // Finalize: keep the same live warp layer as the permanent map
+      // layer (not flattened to an L.imageOverlay — the warp generally
+      // isn't an axis-aligned rectangle), just drop the editing handles.
+      georefState.points.forEach((p) => map.removeLayer(p.marker));
+      [georefState.centerHandle, georefState.rotateHandle, georefState.scaleHandle].forEach((h) => map.removeLayer(h));
+      registerLayerEntry({
+        id: georefState.layerPaneId,
+        paneName: georefState.paneName,
         type: 'raster',
         key: 'georef-' + Date.now(),
-        label: 'Georeferenced: ' + (result.sourceName || 'image'),
+        label: 'Georeferenced: ' + (georefState.imageName || 'image'),
         icon: 'bi-geo-alt-fill',
-        layer,
+        layer: georefState.rubberLayer,
         visible: true,
+        opacity: 1,
+        // Kept so "Export as GeoTIFF" can re-run the same warp — for real,
+        // via GDAL — against the original full-resolution file, using
+        // wherever the pins/handles ended up.
+        georef: { filePath: georefState.imagePath, gcps, order, sourceName: georefState.imageName },
       });
-      map.fitBounds(result.bounds);
+
+      georefState = null;
+      document.getElementById('georefPanel').hidden = true;
+      map.getContainer().classList.remove('drawing-mode');
     });
+
+    async function exportGeoreferencedGeoTiff(id) {
+      const entry = addedLayers.find((l) => l.id === id);
+      if (!entry || !entry.georef) return;
+      try {
+        const result = await window.gisAPI.exportGeoreferencedGeoTiff({
+          filePath: entry.georef.filePath,
+          gcps: entry.georef.gcps,
+          order: entry.georef.order,
+          suggestedName: entry.georef.sourceName || entry.label,
+        });
+        if (result) alert(`Exported GeoTIFF to:\n${result.filePath}`);
+      } catch (err) {
+        console.error('Failed to export GeoTIFF', err);
+        alert('Failed to export GeoTIFF: ' + err.message);
+      }
+    }
 
     async function exportRasterView() {
       const mapCanvas = document.getElementById('mapCanvas');
@@ -2085,6 +3394,7 @@
     }
 
     document.getElementById('btnImportVector').addEventListener('click', importVector);
+    document.getElementById('btnImportHierarchy').addEventListener('click', importHierarchy);
     document.getElementById('btnImportRaster').addEventListener('click', importRaster);
     document.getElementById('btnExportRaster').addEventListener('click', exportRasterView);
     document.getElementById('btnExportVector').addEventListener('click', () => {

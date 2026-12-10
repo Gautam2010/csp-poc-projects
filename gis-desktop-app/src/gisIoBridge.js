@@ -3,10 +3,19 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 
+// Self-contained bundle built by gis-io-layer/build_frozen_bridge.py: a
+// PyInstaller onedir freeze of gis_io_bridge.py with GDAL/OGR/PROJ and every
+// native DLL they need sitting right next to it — no system Python, QGIS, or
+// GDAL install required. Ships with the packaged app (see package.json's
+// "build.files"), so this is what end users actually run; checked first.
+const FROZEN_BRIDGE_EXE = path.join(__dirname, '..', 'gis-io-layer', 'dist', 'gis_io_bridge', 'gis_io_bridge.exe');
+
 // Candidates for "a Python with GDAL bindings already working", checked in
-// order. GIS_IO_PYTHON lets a user/dev override explicitly. The QGIS path is
-// what this machine actually has (QGIS ships a complete, working GDAL/OGR/
-// PROJ stack in its bundled interpreter) — see gis-io-layer/README.md.
+// order when the frozen bundle above isn't present (e.g. local development
+// before ever running build_frozen_bridge.py). GIS_IO_PYTHON lets a
+// user/dev override explicitly. The QGIS path is what this dev machine
+// actually has (QGIS ships a complete, working GDAL/OGR/PROJ stack in its
+// bundled interpreter) — see gis-io-layer/README.md.
 const PYTHON_CANDIDATES = [
   process.env.GIS_IO_PYTHON,
   'C:\\Program Files\\QGIS 3.44.15\\apps\\Python312\\python.exe',
@@ -21,6 +30,17 @@ function resolvePython() {
     if (fs.existsSync(candidate)) return candidate;
   }
   return 'python';
+}
+
+// Returns either { exe: <frozen bundle path>, args: [] } or
+// { exe: <python interpreter>, args: [BRIDGE_SCRIPT] } — the frozen bundle
+// IS the entry point (no script argument needed), a Python interpreter
+// needs the script path passed to it.
+function resolveLaunchTarget() {
+  if (fs.existsSync(FROZEN_BRIDGE_EXE)) {
+    return { exe: FROZEN_BRIDGE_EXE, args: [] };
+  }
+  return { exe: resolvePython(), args: [BRIDGE_SCRIPT] };
 }
 
 /**
@@ -38,8 +58,8 @@ class GisIoBridge {
   }
 
   start() {
-    const pythonPath = resolvePython();
-    this.proc = spawn(pythonPath, [BRIDGE_SCRIPT], {
+    const { exe, args } = resolveLaunchTarget();
+    this.proc = spawn(exe, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -63,7 +83,7 @@ class GisIoBridge {
     });
 
     this.ready = this.call('ping', {}).catch((err) => {
-      throw new Error(`gis_io_bridge failed to start (is GDAL installed for ${pythonPath}?): ${err.message}`);
+      throw new Error(`gis_io_bridge failed to start (launched ${exe}): ${err.message}`);
     });
     return this.ready;
   }

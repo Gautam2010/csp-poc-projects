@@ -6,17 +6,47 @@
   "scripts": {
     "start": "electron .",
     "start:dev": "set GIS_APP_ENV=development&& electron .",
-    "start:prod": "set GIS_APP_ENV=production&& electron ."
+    "start:prod": "set GIS_APP_ENV=production&& electron .",
+    "dist": "electron-builder --win"
   },
   "author": "Harshit Prasad",
   "license": "ISC",
   "devDependencies": {
-    "electron": "^33.0.0"
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
   },
   "dependencies": {
     "bootstrap-icons": "^1.13.2",
     "georaster": "^1.6.0",
     "georaster-layer-for-leaflet": "^4.1.2",
     "leaflet": "^1.9.4"
+  },
+  "build": {
+    "appId": "in.capitalsolutionpoint.geolensdesktop",
+    "productName": "GeoLens Desktop GIS",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "gis-io-layer/gis_io/**/*",
+      "gis-io-layer/gis_io_bridge.py",
+      "gis-io-layer/pyproject.toml",
+      "gis-io-layer/README.md",
+      "gis-io-layer/dist/gis_io_bridge/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

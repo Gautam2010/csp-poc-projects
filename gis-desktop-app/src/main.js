@@ -204,6 +204,27 @@ ipcMain.on('georef:completed', (_event, result) => {
   }
 });
 
+// Re-runs the georeferencing warp against the original full-resolution
+// source file (not the downsampled preview the map layer renders from) and
+// writes straight to a real GeoTIFF — so the exported file keeps full
+// detail and a real geotransform/CRS, not just a repositioned PNG.
+ipcMain.handle('georef:exportGeoTiff', async (_event, { filePath, gcps, order, suggestedName }) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Georeferenced Image as GeoTIFF',
+    defaultPath: (suggestedName || 'georeferenced') + '.tif',
+    filters: [{ name: 'GeoTIFF', extensions: ['tif', 'tiff'] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+
+  await gisIo.call('export_georeferenced_geotiff', {
+    path: filePath,
+    gcps,
+    order,
+    out_path: result.filePath,
+  });
+  return { filePath: result.filePath };
+});
+
 ipcMain.handle('raster:export', async (_event, { suggestedName, rect }) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Export Map as Raster',
