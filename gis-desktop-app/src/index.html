@@ -59,6 +59,12 @@
     </div>
     <div class="menu-item menu-item-has-dropdown" id="menuImport" onclick="toggleMenuDropdown('menuImport')">Import
       <div class="menu-dropdown" id="menuImportDropdown" hidden>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportVector').click();event.stopPropagation()">
+          <span class="menu-item-label">Vector Layer</span>
+        </div>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnImportRaster').click();event.stopPropagation()">
+          <span class="menu-item-label">Raster Layer</span>
+        </div>
         <div class="menu-dropdown-item" onclick="document.getElementById('btnImportGeoPdf').click();event.stopPropagation()">
           <span class="menu-item-label">GeoPDF Import</span>
           <span class="menu-item-shortcut">Ctrl+Shift+P</span>
@@ -66,6 +72,16 @@
         <div class="menu-dropdown-item" onclick="document.getElementById('btnGeorefImage').click();event.stopPropagation()">
           <span class="menu-item-label">Georeference Image</span>
           <span class="menu-item-shortcut">Ctrl+Shift+G</span>
+        </div>
+      </div>
+    </div>
+    <div class="menu-item menu-item-has-dropdown" id="menuExport" onclick="toggleMenuDropdown('menuExport')">Export
+      <div class="menu-dropdown" id="menuExportDropdown" hidden>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnExportVector').click();event.stopPropagation()">
+          <span class="menu-item-label">Vector Layer</span>
+        </div>
+        <div class="menu-dropdown-item" onclick="document.getElementById('btnExportRaster').click();event.stopPropagation()">
+          <span class="menu-item-label">Map as Raster (PNG)</span>
         </div>
       </div>
     </div>
@@ -83,6 +99,10 @@
     <button id="btnImportGeoPdf" hidden></button>
     <button id="btnGeorefImage" hidden></button>
     <button id="btnGeoreference" hidden></button>
+    <button id="btnImportVector" hidden></button>
+    <button id="btnImportRaster" hidden></button>
+    <button id="btnExportRaster" hidden></button>
+    <button id="btnExportVector" hidden></button>
     <button class="tool-btn active" id="toolPan" data-tool="pan" title="Pan"><i class="bi bi-hand-index"></i></button>
     <div class="toolbar-sep"></div>
     <button class="tool-btn" id="toolMeasure" data-tool="measure" title="Measure distance (m): click points, double-click / right-click / Enter to finish, Backspace to undo, Esc to cancel"><i class="bi bi-rulers"></i></button>
@@ -255,6 +275,28 @@
         </label>
         <p class="georef-hint">Both are highlighted on the map behind this dialog so you can see which is which. The existing polygon is not changed either way â€” this only adds the one you pick.</p>
         <button class="login-submit" id="splitConfirm">Add Selected Plot to Map</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KML import: lines and polygons both come from the same KML
+       <Polygon>/<LineString> geometry concept in a lot of source tools, so
+       it's common to get e.g. parcel boundaries in as lines when you
+       actually wanted closed polygons (or vice versa) — this lets you flip
+       any convertible layer before it lands on the map, instead of
+       re-importing after editing the source file. -->
+  <div class="georef-modal" id="kmlFeatureTypeModal" hidden>
+    <div class="split-dialog kml-feature-type-dialog">
+      <div class="georef-header">
+        <span><i class="bi bi-vector-pen"></i> Change Feature Type</span>
+        <i class="bi bi-x-lg" id="kmlFeatureTypeClose" title="Cancel import"></i>
+      </div>
+      <div class="split-body">
+        <p class="georef-hint">
+          This KML has layer(s) that can come in as either lines or polygons. Pick how each should be imported.
+        </p>
+        <div id="kmlFeatureTypeRows"></div>
+        <button class="login-submit" id="kmlFeatureTypeConfirm">Import</button>
       </div>
     </div>
   </div>
@@ -440,6 +482,23 @@
       if (toast) toast.hidden = true;
     };
 
+    // Brief, auto-dismissing result notification — e.g. "N features
+    // imported successfully" — distinct from showLoader/hideLoader (which
+    // only ever means "an operation is in progress").
+    let _resultToastTimer = null;
+    window.showResultToast = function showResultToast(msg, { duration = 4000, isError = false } = {}) {
+      const toast = document.getElementById('resultToast');
+      const msgEl = document.getElementById('resultToastMsg');
+      const iconEl = document.getElementById('resultToastIcon');
+      if (!toast) return;
+      if (msgEl) msgEl.textContent = msg;
+      if (iconEl) iconEl.className = 'bi ' + (isError ? 'bi-exclamation-circle-fill' : 'bi-check-circle-fill');
+      toast.classList.toggle('result-toast-error', !!isError);
+      toast.hidden = false;
+      clearTimeout(_resultToastTimer);
+      _resultToastTimer = setTimeout(() => { toast.hidden = true; }, duration);
+    };
+
     // ---- Custom alert / confirm dialogs ----
     function _openDialog({ title, message, icon, iconClass, buttons }) {
       return new Promise((resolve) => {
@@ -537,6 +596,14 @@
   <div id="globalToast" class="global-toast" hidden>
     <span class="global-toast-spinner"></span>
     <span id="globalToastMsg">Loadingâ€¦</span>
+  </div>
+  <!-- Separate from globalToast (which is purely a "working…" spinner,
+       shown only while an operation runs) — this is a brief, auto-dismissing
+       result notification shown once something finishes, e.g. "N features
+       imported successfully". -->
+  <div id="resultToast" class="global-toast result-toast" hidden>
+    <i class="bi bi-check-circle-fill" id="resultToastIcon"></i>
+    <span id="resultToastMsg"></span>
   </div>
 
   <!-- Settings Modal -->
@@ -2259,6 +2326,7 @@
             <button class="layer-action" data-toggle-props="${entry.id}" title="Properties / Opacity"><i class="bi bi-sliders"></i></button>
             ${entry.georefExport ? `<button class="layer-action" data-export-tif-id="${entry.id}" title="Export GeoTIFF"><i class="bi bi-file-earmark-image"></i></button>` : ''}
             ${entry.type === 'vector' ? `<button class="layer-action" data-export-id="${entry.id}" title="Export layer"><i class="bi bi-download"></i></button>` : ''}
+            ${entry.type === 'vector' ? `<button class="layer-action" data-push-server-id="${entry.id}" title="Push features to server (creates real GIS tags)"><i class="bi bi-cloud-upload"></i></button>` : ''}
             <button class="layer-action" data-remove-id="${entry.id}" title="Remove layer"><i class="bi bi-x-lg"></i></button>
           </span>
         </div>
@@ -2347,6 +2415,12 @@
       // Export vector
       layersContainer.querySelectorAll('[data-export-id]').forEach((btn) => {
         btn.addEventListener('click', () => exportVectorLayer(Number(btn.dataset.exportId)));
+      });
+
+      // Push an imported vector layer's features to the backend as real
+      // GIS tags (importing alone only ever adds a local map layer).
+      layersContainer.querySelectorAll('[data-push-server-id]').forEach((btn) => {
+        btn.addEventListener('click', () => pushVectorLayerToServer(Number(btn.dataset.pushServerId)));
       });
 
       // Set active layer
@@ -2518,6 +2592,126 @@
 
     // ---------- Vector import / export ----------
 
+    // A layer is offered a feature-type switch only when EVERY one of its
+    // features is already a line or already a polygon — a mixed-geometry
+    // layer (or one with points) has no sensible single "other type" to
+    // flip to, so it's left alone.
+    function detectConvertibleGeometryKind(geojson) {
+      const types = new Set((geojson.features || []).map((f) => f.geometry && f.geometry.type).filter(Boolean));
+      if (types.size === 0) return null;
+      if ([...types].every((t) => t === 'Polygon' || t === 'MultiPolygon')) return 'Polygon';
+      if ([...types].every((t) => t === 'LineString' || t === 'MultiLineString')) return 'LineString';
+      return null;
+    }
+
+    function closeRingCoords(coords) {
+      if (coords.length < 3) return null;
+      const first = coords[0], last = coords[coords.length - 1];
+      return first[0] === last[0] && first[1] === last[1] ? coords : [...coords, first];
+    }
+
+    // Converts one feature's geometry between LineString<->Polygon (and
+    // their Multi* equivalents). A line becomes a polygon's single outer
+    // ring, closing it if it wasn't already; a polygon becomes a line by
+    // keeping just its outer ring and dropping any holes (a line can't
+    // represent a hole). Anything else is returned unchanged.
+    function convertFeatureGeometry(feature, targetType) {
+      const geom = feature.geometry;
+      if (!geom) return feature;
+      if (targetType === 'Polygon') {
+        if (geom.type === 'LineString') {
+          const ring = closeRingCoords(geom.coordinates);
+          if (ring) return { ...feature, geometry: { type: 'Polygon', coordinates: [ring] } };
+        } else if (geom.type === 'MultiLineString') {
+          const rings = geom.coordinates.map(closeRingCoords).filter(Boolean);
+          if (rings.length) return { ...feature, geometry: { type: 'MultiPolygon', coordinates: rings.map((r) => [r]) } };
+        }
+      } else if (targetType === 'LineString') {
+        if (geom.type === 'Polygon') {
+          return { ...feature, geometry: { type: 'LineString', coordinates: geom.coordinates[0] } };
+        } else if (geom.type === 'MultiPolygon') {
+          return { ...feature, geometry: { type: 'MultiLineString', coordinates: geom.coordinates.map((poly) => poly[0]) } };
+        }
+      }
+      return feature;
+    }
+
+    // Shows the per-layer "keep as / convert to" modal for a KML's
+    // convertible layers. Resolves with a Map of layer-index -> target
+    // type ('Polygon'|'LineString', only for layers the user chose to
+    // flip), or null if the whole import was cancelled from here.
+    function promptKmlFeatureTypes(convertible) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('kmlFeatureTypeModal');
+        const rowsEl = document.getElementById('kmlFeatureTypeRows');
+        const confirmBtn = document.getElementById('kmlFeatureTypeConfirm');
+        const closeBtn = document.getElementById('kmlFeatureTypeClose');
+
+        rowsEl.innerHTML = convertible
+          .map(({ layerIndex, kind, name, featureCount }) => {
+            const otherKind = kind === 'Polygon' ? 'LineString' : 'Polygon';
+            const otherLabel = otherKind === 'Polygon' ? 'Polygon' : 'Line';
+            return `
+              <div class="kml-feature-type-row" data-layer-index="${layerIndex}">
+                <div>
+                  <div class="kml-feature-type-name">${name}</div>
+                  <div class="kml-feature-type-count">${featureCount} feature${featureCount === 1 ? '' : 's'} — currently ${kind === 'Polygon' ? 'polygon' : 'line'}</div>
+                </div>
+                <select data-target-type>
+                  <option value="">Keep as ${kind === 'Polygon' ? 'Polygon' : 'Line'}</option>
+                  <option value="${otherKind}">Convert to ${otherLabel}</option>
+                </select>
+              </div>`;
+          })
+          .join('');
+
+        modal.hidden = false;
+
+        function cleanup() {
+          modal.hidden = true;
+          confirmBtn.removeEventListener('click', onConfirm);
+          closeBtn.removeEventListener('click', onCancel);
+        }
+        function onConfirm() {
+          const choices = new Map();
+          rowsEl.querySelectorAll('[data-layer-index]').forEach((row) => {
+            const targetType = row.querySelector('[data-target-type]').value;
+            if (targetType) choices.set(Number(row.dataset.layerIndex), targetType);
+          });
+          cleanup();
+          resolve(choices);
+        }
+        function onCancel() {
+          cleanup();
+          resolve(null);
+        }
+        confirmBtn.addEventListener('click', onConfirm);
+        closeBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    // Explodes one GeoJSON feature into the one-or-more {coordinates, type,
+    // gisName, attributes} payloads POST /survey/createPolygon expects —
+    // the same endpoint and shape submitDrawnFeature uses for hand-drawn
+    // features. createPolygon only ever takes ONE ring/line/point per call
+    // (no Multi* support), so a MultiPolygon/MultiLineString/MultiPoint
+    // feature becomes multiple separate GIS tags, one per part; a
+    // Polygon's holes are dropped (createPolygon has no concept of them).
+    function explodeFeatureForCreatePolygon(feature) {
+      const geom = feature.geometry;
+      if (!geom) return [];
+      const attributes = feature.properties || {};
+      const gisName = attributes.name || attributes.Name || undefined;
+      const base = { attributes, ...(gisName ? { gisName } : {}) };
+      if (geom.type === 'Point') return [{ ...base, coordinates: geom.coordinates, type: 'Point' }];
+      if (geom.type === 'MultiPoint') return geom.coordinates.map((pt) => ({ ...base, coordinates: pt, type: 'Point' }));
+      if (geom.type === 'LineString') return [{ ...base, coordinates: geom.coordinates, type: 'LineString' }];
+      if (geom.type === 'MultiLineString') return geom.coordinates.map((line) => ({ ...base, coordinates: line, type: 'LineString' }));
+      if (geom.type === 'Polygon') return [{ ...base, coordinates: geom.coordinates[0], type: 'Polygon' }];
+      if (geom.type === 'MultiPolygon') return geom.coordinates.map((poly) => ({ ...base, coordinates: poly[0], type: 'Polygon' }));
+      return [];
+    }
+
     async function importVector() {
       // Routed through gis_io_bridge.py (GDAL/OGR): every layer of a
       // multi-layer source (GPKG, KML, DXF, ...) comes back already
@@ -2525,32 +2719,120 @@
       const result = await window.gisAPI.importVector();
       if (!result) return;
 
-      const entries = [];
-      for (const sourceLayer of result.layers) {
-        const { id, paneName } = createLayerPane();
-        const label = result.layers.length > 1 ? `${result.name} â€” ${sourceLayer.name}` : result.name;
+      const isKml = /\.kml$/i.test(result.filePath || '');
 
-        const entry = {
-          id,
-          paneName,
-          type: 'vector',
-          key: 'vector-' + label,
-          label,
-          icon: 'bi-bounding-box',
-          visible: true,
-          selected: new Set(),
-          extra: { geojson: sourceLayer.geojson },
-        };
-        entry.layer = buildVectorLeafletLayer(entry);
-
-        registerLayerEntry(entry);
-        entries.push(entry);
-
-        if (entry.layer.getBounds().isValid()) {
-          map.fitBounds(entry.layer.getBounds());
+      // KML is where the feature-type question actually comes up in
+      // practice (plenty of tools export parcel/area boundaries as
+      // unclosed LineStrings, or export what should be a line as a closed
+      // Polygon) — gated on the file extension so every other format's
+      // import stays exactly as before.
+      let featureTypeChoices = null; // layerIndex -> target type
+      if (isKml) {
+        const convertible = result.layers
+          .map((sourceLayer, layerIndex) => {
+            const kind = detectConvertibleGeometryKind(sourceLayer.geojson);
+            return kind ? { layerIndex, kind, name: sourceLayer.name, featureCount: (sourceLayer.geojson.features || []).length } : null;
+          })
+          .filter(Boolean);
+        if (convertible.length > 0) {
+          featureTypeChoices = await promptKmlFeatureTypes(convertible);
+          if (featureTypeChoices === null) return; // cancelled the whole import
         }
       }
-      return entries;
+
+      // Apply any chosen feature-type conversions up front, regardless of
+      // which path (local layer vs. backend save) runs next.
+      const layers = result.layers.map((sourceLayer, layerIndex) => {
+        const targetType = featureTypeChoices && featureTypeChoices.get(layerIndex);
+        if (!targetType) return sourceLayer;
+        return {
+          ...sourceLayer,
+          geojson: { ...sourceLayer.geojson, features: sourceLayer.geojson.features.map((f) => convertFeatureGeometry(f, targetType)) },
+        };
+      });
+
+      if (!isKml) {
+        // Everything else (shapefile, GeoJSON, GPKG, DXF, ...) stays a
+        // plain local map layer, same as always — these are commonly
+        // reference/basemap data, not necessarily meant to land in the
+        // live survey database.
+        window.showLoader(`Importing ${result.name}â€¦`);
+        const entries = [];
+        let totalFeatures = 0;
+        try {
+          layers.forEach((sourceLayer) => {
+            const { id, paneName } = createLayerPane();
+            const label = layers.length > 1 ? `${result.name} â€” ${sourceLayer.name}` : result.name;
+            const entry = {
+              id, paneName, type: 'vector', key: 'vector-' + label, label, icon: 'bi-bounding-box',
+              visible: true, selected: new Set(), extra: { geojson: sourceLayer.geojson },
+            };
+            entry.layer = buildVectorLeafletLayer(entry);
+            registerLayerEntry(entry);
+            entries.push(entry);
+            totalFeatures += (sourceLayer.geojson.features || []).length;
+            if (entry.layer.getBounds().isValid()) map.fitBounds(entry.layer.getBounds());
+          });
+        } finally {
+          window.hideLoader();
+        }
+        window.showResultToast(
+          `${totalFeatures} feature${totalFeatures === 1 ? '' : 's'} imported successfully` +
+            (entries.length > 1 ? ` across ${entries.length} layers.` : '.')
+        );
+        return entries;
+      }
+
+      // KML: save each feature to the backend as a real GIS tag — the same
+      // POST /survey/createPolygon call and the same "Survey Features"
+      // rendering a hand-drawn feature gets (see submitDrawnFeature /
+      // loadSurveyFeatures) — instead of only ever existing as a local,
+      // never-persisted map layer.
+      const features = [];
+      layers.forEach((sourceLayer) => (sourceLayer.geojson.features || []).forEach((f) => features.push(f)));
+
+      if (features.length === 0) {
+        window.showResultToast('No features found to import.', { isError: true });
+        return;
+      }
+
+      // Features won't be visible after the reload below unless the
+      // current map view already covers them — getFeatures (inside
+      // loadSurveyFeatures) only returns what's inside the current
+      // viewport. Frame them first using their own coordinates.
+      const boundsLayer = L.geoJSON({ type: 'FeatureCollection', features });
+      if (boundsLayer.getBounds().isValid()) map.fitBounds(boundsLayer.getBounds());
+
+      window.showLoader(`Saving ${features.length} feature(s) to serverâ€¦`);
+      let created = 0;
+      let failed = 0;
+      try {
+        for (const feature of features) {
+          for (const payload of explodeFeatureForCreatePolygon(feature)) {
+            try {
+              const res = await authFetch('/survey/createPolygon', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              });
+              if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
+              created++;
+            } catch (err) {
+              failed++;
+              console.error('Failed to create feature from KML import', err, payload);
+            }
+          }
+        }
+        await loadSurveyFeatures();
+      } finally {
+        window.hideLoader();
+      }
+
+      window.showResultToast(
+        `${created} of ${created + failed} feature${created + failed === 1 ? '' : 's'} imported successfully` +
+          (failed > 0 ? ` (${failed} failed — see console).` : '.'),
+        { isError: failed > 0 }
+      );
     }
 
     // Builds the Leaflet layer for a vector entry's *current* geojson,
@@ -2650,6 +2932,65 @@
         suggestedName: entry.label,
         geojson: entry.extra.geojson,
       });
+    }
+
+    // Importing a vector file only ever adds a LOCAL map layer (see
+    // importVector) — it never touches the backend on its own. This lets
+    // you push a layer you imported as local-only (anything non-KML —
+    // KML saves to the backend automatically on import, see importVector)
+    // up to the server afterward, as real GIS tags — same
+    // POST /survey/createPolygon call and same attribute/name handling as
+    // the automatic KML path, one call per feature (no Multi*/hole support
+    // in createPolygon, so those still get split/dropped the same way).
+    async function pushVectorLayerToServer(id) {
+      const entry = addedLayers.find((l) => l.id === id);
+      if (!entry || entry.type !== 'vector') return;
+
+      const features = entry.extra.geojson.features || [];
+      const payloads = features.flatMap((f) => explodeFeatureForCreatePolygon(f));
+      if (payloads.length === 0) {
+        alert('No features to push — this layer has no supported geometry.');
+        return;
+      }
+
+      const confirmed = confirm(
+        `Push ${payloads.length} feature(s) from "${entry.label}" to the server as real GIS tags?\n\n` +
+          'This creates permanent database records (Nodes + GISTags), unlike just importing the file locally. ' +
+          'Each tag can still be deleted individually afterward from its Property Details panel.\n\n' +
+          'Note: multi-part geometries become one tag per part, and polygon holes are dropped.'
+      );
+      if (!confirmed) return;
+
+      const btn = document.querySelector(`[data-push-server-id="${id}"]`);
+      if (btn) btn.style.pointerEvents = 'none';
+      window.showLoader(`Pushing ${payloads.length} feature(s) to serverâ€¦`);
+      let created = 0;
+      let failed = 0;
+      try {
+        for (const payload of payloads) {
+          try {
+            const res = await authFetch('/survey/createPolygon', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
+            created++;
+          } catch (err) {
+            failed++;
+            console.error('Failed to push feature to server', err, payload);
+          }
+        }
+        await loadSurveyFeatures();
+        window.showResultToast(
+          `${created} of ${payloads.length} feature${payloads.length === 1 ? '' : 's'} pushed successfully` +
+            (failed > 0 ? ` (${failed} failed — see console).` : '.'),
+          { isError: failed > 0 }
+        );
+      } finally {
+        if (btn) btn.style.pointerEvents = '';
+        window.hideLoader();
+      }
     }
 
     // ---------- Selection tools (single click + drag rectangle) ----------
