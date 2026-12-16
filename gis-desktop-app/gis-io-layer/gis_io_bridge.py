@@ -134,11 +134,18 @@ def cmd_open_vector(args: dict) -> dict:
         features = []
         for feature in layer.iter_features():
             geom = ogr.CreateGeometryFromWkb(feature.geometry_wkb) if feature.geometry_wkb else None
+            # Source fields (e.g. KML ExtendedData) land directly in
+            # "properties"; the OGR feature id is not a field, so it would
+            # otherwise be lost on import. Stash it under "metadata" so it
+            # can still be looked up later against the original source.
+            properties = dict(feature.attributes)
+            properties["metadata"] = {"fid": feature.fid}
             features.append(
                 {
                     "type": "Feature",
+                    "id": feature.fid,
                     "geometry": _geometry_to_geojson(geom, transform),
-                    "properties": feature.attributes,
+                    "properties": properties,
                 }
             )
 
