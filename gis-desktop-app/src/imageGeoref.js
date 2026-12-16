@@ -3,8 +3,8 @@
 // map, createLayerPane, registerLayerEntry, removeLayer, renderLayersPanel.
 //
 // Workflow:
-//   1. "Georeference Image" → pick an image; it is placed over the centre of
-//      the current view.
+//   1. "Georeference Image" → drop or pick an image, rotate / crop it in the
+//      popup; it is then placed over the centre of the current view.
 //   2. With 0 GCPs: drag the centre handle to move, the round handle to
 //      rotate, the square corner handle to resize.
 //   3. "Add GCP" then click a spot on the image to pin it. Drag a GCP to
@@ -641,30 +641,304 @@
   }
 
   // ---------- entry point ----------
-  function startFromFile(file) {
-    if (typeof window.showLoader === 'function') window.showLoader('Loading image…');
+  function startSession(img, name) {
+    if (S) endSession(true);
+    if (typeof setTool === 'function') setTool('pan');
+    S = makeSession(img, name);
+    const { id, paneName } = createLayerPane();
+    S.layer = new WarpImageLayer(S, { pane: paneName });
+    S.entry = registerLayerEntry({
+      id, paneName, type: 'raster', key: 'warp-' + id,
+      label: 'Georef: ' + name, icon: 'bi-pin-map', layer: S.layer, visible: true,
+    });
+    createHandles();
+    document.getElementById('grName').textContent = '— ' + name;
+    document.getElementById('grOpacity').value = S.opacity;
+    panel.hidden = false;
+    refresh();
+  }
+
+  // ---------- popup: choose, rotate, crop ----------
+  const $ = (id) => document.getElementById(id);
+  const modal = $('georefImageModal');
+  const canvas = $('giCanvas');
+  const ctx = canvas.getContext('2d');
+  const HANDLE = 9; // half size of the area that grabs a crop handle, screen px
+  const PAD = 14; // room around the picture for the handles
+
+  // The picture being prepared: { img, name, preview, turns, fine, crop }.
+  //   turns  quarter turns clockwise; fine: extra degrees
+  //   crop   [left, top, right, bottom] in image px, measured from the middle of
+  //          the picture after rotating. null = all of it.
+  let E = null;
+  let view = null; // how E is drawn now: { scale, cx, cy }
+  let drag = null;
+  let loadId = 0;
+
+  const angleOf = (e) => ((e.turns * 90 + e.fine) * Math.PI) / 180;
+  function rotatedSize(e) {
+    const w = e.img.naturalWidth, h = e.img.naturalHeight;
+    const c = Math.abs(Math.cos(angleOf(e))), s = Math.abs(Math.sin(angleOf(e)));
+    return { w: Math.max(1, Math.round(w * c + h * s)), h: Math.max(1, Math.round(w * s + h * c)) };
+  }
+  function fullCrop(e) {
+    const { w, h } = rotatedSize(e);
+    return [-w / 2, -h / 2, w / 2, h / 2];
+  }
+  const cropOf = (e) => e.crop || fullCrop(e);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  // Keeps a crop inside the picture after its angle changed.
+  function fitCrop(e) {
+    if (!e.crop) return;
+    const full = fullCrop(e);
+    const c = e.crop.map((v, i) => clamp(v, full[i % 2], full[(i % 2) + 2]));
+    e.crop = c[2] - c[0] >= 1 && c[3] - c[1] >= 1 ? c : null;
+  }
+
+  function showError(text) {
+    $('giError').textContent = text || '';
+    $('giError').hidden = !text;
+  }
+  function showStep() {
+    $('giDrop').hidden = !!E;
+    $('giEditor').hidden = $('giFooter').hidden = !E;
+  }
+  function openModal() {
+    loadId++;
+    E = null;
+    drag = null;
+    showError('');
+    showStep();
+    modal.hidden = false;
+    $('giImport').focus();
+  }
+  function closeModal() {
+    loadId++; // ignore a picture that is still loading
+    modal.hidden = true;
+    E = null;
+    drag = null;
+    $('giPlace').disabled = false;
+  }
+
+  function loadFile(file) {
+    const id = ++loadId;
+    showError('');
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      if (typeof window.hideLoader === 'function') window.hideLoader();
-      if (S) endSession(true);
-      if (typeof setTool === 'function') setTool('pan');
-      S = makeSession(img, file.name);
-      const { id, paneName } = createLayerPane();
-      S.layer = new WarpImageLayer(S, { pane: paneName });
-      S.entry = registerLayerEntry({
-        id, paneName, type: 'raster', key: 'warp-' + id,
-        label: 'Georef: ' + file.name, icon: 'bi-pin-map', layer: S.layer, visible: true,
-      });
-      createHandles();
-      document.getElementById('grName').textContent = '— ' + file.name;
-      document.getElementById('grOpacity').value = S.opacity;
-      panel.hidden = false;
-      refresh();
+      if (id !== loadId) { URL.revokeObjectURL(url); return; }
+      // A smaller copy keeps dragging smooth with big scans.
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const preview = document.createElement('canvas');
+      preview.width = Math.max(1, Math.round(img.naturalWidth * k));
+      preview.height = Math.max(1, Math.round(img.naturalHeight * k));
+      preview.getContext('2d').drawImage(img, 0, 0, preview.width, preview.height);
+      E = { img, name: file.name, preview, turns: 0, fine: 0, crop: null };
+      $('giName').textContent = file.name;
+      $('giName').title = file.name;
+      showStep();
+      syncAngle();
+      draw();
+      $('giPlace').focus();
     };
-    img.onerror = () => { if (typeof window.hideLoader === 'function') window.hideLoader(); alert('Could not load that image (use PNG, JPEG, WebP, GIF or BMP).'); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (id === loadId) showError(`Could not open "${file.name}". Use a PNG, JPEG, WebP, GIF or BMP image.`);
+    };
     img.src = url;
   }
+
+  function syncAngle() {
+    $('giAngle').value = E.fine;
+    $('giAngleNum').value = E.fine;
+  }
+
+  function draw() {
+    if (!E) return;
+    const stage = $('giStage');
+    const W = stage.clientWidth, H = stage.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!W || !H) return;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const size = rotatedSize(E);
+    const scale = Math.min((W - PAD * 2) / size.w, (H - PAD * 2) / size.h);
+    view = { scale, cx: W / 2, cy: H / 2 };
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(view.cx, view.cy);
+    ctx.rotate(angleOf(E));
+    const w = E.img.naturalWidth * scale, h = E.img.naturalHeight * scale;
+    ctx.drawImage(E.preview, -w / 2, -h / 2, w, h);
+    ctx.restore();
+
+    const [l, t, r, b] = cropBox();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.rect(l, t, r - l, b - t);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(l, t, r - l, b - t);
+    if (drag || E.fine) { // thirds, to judge straightness by
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.beginPath();
+      [1 / 3, 2 / 3].forEach((f) => {
+        ctx.moveTo(l + (r - l) * f, t); ctx.lineTo(l + (r - l) * f, b);
+        ctx.moveTo(l, t + (b - t) * f); ctx.lineTo(r, t + (b - t) * f);
+      });
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#0e639c';
+    handles().forEach(({ x, y }) => {
+      ctx.fillRect(x - 4, y - 4, 8, 8);
+      ctx.strokeRect(x - 4, y - 4, 8, 8);
+    });
+    const c = cropOf(E);
+    $('giSize').textContent = `${Math.round(c[2] - c[0])} × ${Math.round(c[3] - c[1])} px`;
+  }
+
+  // Crop rectangle on screen.
+  function cropBox() {
+    const c = cropOf(E);
+    return [view.cx + c[0] * view.scale, view.cy + c[1] * view.scale, view.cx + c[2] * view.scale, view.cy + c[3] * view.scale];
+  }
+  // sx / sy: which sides a handle moves (-1 left/top, 1 right/bottom, 0 none).
+  function handles() {
+    const [l, t, r, b] = cropBox();
+    const list = [];
+    [-1, 0, 1].forEach((sx) => [-1, 0, 1].forEach((sy) => {
+      if (sx || sy) list.push({ sx, sy, x: sx < 0 ? l : sx > 0 ? r : (l + r) / 2, y: sy < 0 ? t : sy > 0 ? b : (t + b) / 2 });
+    }));
+    return list.sort((p, q) => Math.abs(q.sx * q.sy) - Math.abs(p.sx * p.sy)); // corners first
+  }
+  // What a press at a screen position would drag.
+  function hit(x, y) {
+    const handle = handles().find((p) => Math.abs(p.x - x) <= HANDLE && Math.abs(p.y - y) <= HANDLE);
+    if (handle) return { sx: handle.sx, sy: handle.sy };
+    const [l, t, r, b] = cropBox();
+    const inX = x > l - HANDLE && x < r + HANDLE, inY = y > t - HANDLE && y < b + HANDLE;
+    if (inY && Math.abs(x - l) <= HANDLE) return { sx: -1, sy: 0 };
+    if (inY && Math.abs(x - r) <= HANDLE) return { sx: 1, sy: 0 };
+    if (inX && Math.abs(y - t) <= HANDLE) return { sx: 0, sy: -1 };
+    if (inX && Math.abs(y - b) <= HANDLE) return { sx: 0, sy: 1 };
+    return x > l && x < r && y > t && y < b ? { sx: 0, sy: 0 } : null;
+  }
+  function cursorFor(h) {
+    if (!h) return 'default';
+    if (!h.sx && !h.sy) return E.crop ? 'move' : 'default';
+    if (!h.sx) return 'ns-resize';
+    if (!h.sy) return 'ew-resize';
+    return h.sx === h.sy ? 'nwse-resize' : 'nesw-resize';
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!E || e.button !== 0) return;
+    const h = hit(e.offsetX, e.offsetY);
+    if (!h) return;
+    e.preventDefault(); // no text selection while dragging outside the picture
+    drag = { ...h, x: e.clientX, y: e.clientY, from: cropOf(E).slice() };
+    draw();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (E && !drag) canvas.style.cursor = cursorFor(hit(e.offsetX, e.offsetY));
+  });
+  // On window, so a drag goes on outside the picture.
+  window.addEventListener('pointermove', (e) => {
+    if (!E || !drag) return;
+    let dx = (e.clientX - drag.x) / view.scale, dy = (e.clientY - drag.y) / view.scale;
+    const full = fullCrop(E), c = drag.from.slice();
+    // At least 10 image px, or 20 on screen, so the handles stay apart.
+    const min = [0, 1].map((i) => Math.min(Math.max(10, 20 / view.scale), drag.from[i + 2] - drag.from[i]));
+    if (!drag.sx && !drag.sy) {
+      dx = clamp(dx, full[0] - c[0], full[2] - c[2]);
+      dy = clamp(dy, full[1] - c[1], full[3] - c[3]);
+      c[0] += dx; c[2] += dx; c[1] += dy; c[3] += dy;
+    } else {
+      if (drag.sx < 0) c[0] = clamp(c[0] + dx, full[0], c[2] - min[0]);
+      if (drag.sx > 0) c[2] = clamp(c[2] + dx, c[0] + min[0], full[2]);
+      if (drag.sy < 0) c[1] = clamp(c[1] + dy, full[1], c[3] - min[1]);
+      if (drag.sy > 0) c[3] = clamp(c[3] + dy, c[1] + min[1], full[3]);
+    }
+    E.crop = c.every((v, i) => Math.abs(v - full[i]) < 0.5) ? null : c;
+    draw();
+  });
+  const endDrag = () => { if (drag) { drag = null; draw(); } };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  new ResizeObserver(draw).observe($('giStage'));
+
+  // The crop turns together with the picture.
+  function turn(dir) {
+    if (!E) return;
+    E.turns = (E.turns + dir + 4) % 4;
+    if (E.crop) {
+      const [l, t, r, b] = E.crop;
+      E.crop = dir > 0 ? [-b, l, -t, r] : [t, -r, b, -l];
+    }
+    fitCrop(E);
+    draw();
+  }
+  $('giLeft').addEventListener('click', () => turn(-1));
+  $('giRight').addEventListener('click', () => turn(1));
+  function setFine(value) {
+    if (!E) return;
+    E.fine = clamp(Math.round((Number(value) || 0) * 10) / 10, -45, 45);
+    fitCrop(E);
+    draw();
+  }
+  $('giAngle').addEventListener('input', (e) => { setFine(e.target.value); if (E) $('giAngleNum').value = E.fine; });
+  $('giAngleNum').addEventListener('input', (e) => { setFine(e.target.value); if (E) $('giAngle').value = E.fine; });
+  $('giAngleNum').addEventListener('change', () => E && syncAngle());
+  $('giReset').addEventListener('click', () => {
+    if (!E) return;
+    Object.assign(E, { turns: 0, fine: 0, crop: null });
+    syncAngle();
+    draw();
+  });
+
+  // The edited picture at full resolution; the original if nothing changed.
+  async function render(e) {
+    if (!e.crop && !e.turns && !e.fine) return e.img;
+    const size = rotatedSize(e);
+    const c = cropOf(e);
+    // Whole pixels, so quarter turns and crops stay perfectly sharp.
+    const x = Math.round(c[0] + size.w / 2), y = Math.round(c[1] + size.h / 2);
+    const w = Math.max(1, Math.round(c[2] + size.w / 2) - x), h = Math.max(1, Math.round(c[3] + size.h / 2) - y);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const o = out.getContext('2d');
+    o.translate(size.w / 2 - x, size.h / 2 - y);
+    o.rotate(angleOf(e));
+    o.drawImage(e.img, -e.img.naturalWidth / 2, -e.img.naturalHeight / 2);
+    // PNG keeps the corners left by straightening transparent.
+    const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('the image is too large to edit. Try a smaller copy of it.');
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    return img;
+  }
+  $('giPlace').addEventListener('click', async () => {
+    if (!E) return;
+    const id = loadId, editing = E;
+    $('giPlace').disabled = true;
+    showError('');
+    try {
+      const img = await render(editing);
+      if (id !== loadId) return; // cancelled or replaced meanwhile
+      closeModal();
+      startSession(img, editing.name);
+    } catch (err) {
+      console.error(err);
+      if (id === loadId) showError('Could not prepare the image: ' + err.message);
+    } finally {
+      $('giPlace').disabled = false;
+    }
+  });
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
@@ -672,11 +946,38 @@
   fileInput.style.display = 'none';
   document.body.appendChild(fileInput);
   fileInput.addEventListener('change', () => {
-    if (fileInput.files[0]) startFromFile(fileInput.files[0]);
+    if (fileInput.files[0]) loadFile(fileInput.files[0]);
     fileInput.value = '';
   });
+  $('giImport').addEventListener('click', () => fileInput.click());
+  $('giOther').addEventListener('click', () => fileInput.click());
+  $('giClose').addEventListener('click', closeModal);
+  $('giCancel').addEventListener('click', closeModal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || modal.hidden) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeModal();
+  }, true);
 
-  document.getElementById('btnGeorefImage').addEventListener('click', () => fileInput.click());
+  // Files can be dropped anywhere while the popup is open. Elsewhere a dropped
+  // file is ignored: by default it would replace the whole app.
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  ['dragenter', 'dragover'].forEach((type) => document.addEventListener(type, (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = modal.hidden ? 'none' : 'copy';
+    modal.classList.toggle('dropping', !modal.hidden);
+  }));
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) modal.classList.remove('dropping'); });
+  document.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    modal.classList.remove('dropping');
+    if (!modal.hidden && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+
+  $('btnGeorefImage').addEventListener('click', openModal);
 
   // Measure tool has priority: picking it pauses GCP placement.
   document.addEventListener('gis-tool-change', (e) => {

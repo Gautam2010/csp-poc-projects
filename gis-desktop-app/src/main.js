@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { GisIoBridge } = require('./gisIoBridge');
 const { getConfig } = require('./env');
+require('./buildings');
 
 let mainWindow;
 let georefWindow = null;
@@ -235,16 +236,44 @@ ipcMain.handle('georef:exportTiff', async (_event, { suggestedName, pngBase64, g
   return gisIo.call('export_georef_tiff', { png_base64: pngBase64, gcps, tps, out_path: result.filePath });
 });
 
-ipcMain.handle('raster:export', async (_event, { suggestedName, rect }) => {
+// rect and pageWidth are in the page's CSS pixels.
+ipcMain.handle('raster:export', async (event, { suggestedName, rect, pageWidth }) => {
   const result = await dialog.showSaveDialog(mainWindow, {
-    title: 'Export Map as Raster',
+    title: 'Export Current Screen',
     defaultPath: suggestedName || 'map-export.png',
     filters: [{ name: 'PNG Image', extensions: ['png'] }],
   });
   if (result.canceled || !result.filePath) return null;
 
-  const image = await mainWindow.webContents.capturePage(rect);
+  // Cut the map out of a picture of the whole window: capturePage(rect)
+  // occasionally ignores the rect and returns the whole window anyway.
+  const page = await event.sender.capturePage();
+  const size = page.getSize();
+  const scale = size.width / pageWidth;
+  const x = Math.round(rect.x * scale);
+  const y = Math.round(rect.y * scale);
+  const image = page.crop({
+    x,
+    y,
+    width: Math.min(Math.round(rect.width * scale), size.width - x),
+    height: Math.min(Math.round(rect.height * scale), size.height - y),
+  });
+  if (image.isEmpty()) throw new Error('the screen could not be captured');
   await fs.promises.writeFile(result.filePath, image.toPNG());
+  return { filePath: result.filePath };
+});
+
+const EXPORT_KINDS = {
+  kml: { title: 'Export Loaded Vectors', filter: { name: 'KML', extensions: ['kml'] } },
+  png: { title: 'Export Vectors Only', filter: { name: 'PNG Image', extensions: ['png'] } },
+};
+
+// Saves a file the page has already built: KML text or PNG bytes.
+ipcMain.handle('export:save', async (_event, { kind, suggestedName, data }) => {
+  const { title, filter } = EXPORT_KINDS[kind];
+  const result = await dialog.showSaveDialog(mainWindow, { title, defaultPath: suggestedName, filters: [filter] });
+  if (result.canceled || !result.filePath) return null;
+  await fs.promises.writeFile(result.filePath, data);
   return { filePath: result.filePath };
 });
 
@@ -253,7 +282,7 @@ ipcMain.handle('raster:export', async (_event, { suggestedName, rect }) => {
 // reloads the open windows; saving a main-process file (main.js, env.js,
 // gisIoBridge.js) restarts the whole app.
 if (!app.isPackaged) {
-  const MAIN_PROCESS_FILES = new Set(['main.js', 'env.js', 'gisIoBridge.js']);
+  const MAIN_PROCESS_FILES = new Set(['main.js', 'env.js', 'gisIoBridge.js', 'buildings.js']);
   let reloadTimer = null;
   fs.watch(__dirname, { recursive: true }, (_event, filename) => {
     if (!filename) return;
