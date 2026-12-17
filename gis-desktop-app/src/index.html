@@ -535,7 +535,7 @@
       { id: 'measureToPolygon', category: 'Measure', label: 'Measure Lines to Polygon', el: '#btnMeasureToPolygon', keys: 'P',
         icon: 'bi-pentagon-fill', desc: 'Turn closed measure lines into polygons and save them as GIS features.' },
       { id: 'drawPoint', category: 'Draw', label: 'Draw Point', el: '#toolDrawPoint', keys: '1', when: notDrawing,
-        icon: 'bi-geo-alt', desc: 'Click the map to place a point feature.' },
+        icon: 'bi-geo-alt', desc: 'Click to place points one after another. Each click saves the point before it; Enter or double-click saves the last one.' },
       { id: 'drawLine', category: 'Draw', label: 'Draw Line', el: '#toolDrawLine', keys: '2', when: notDrawing,
         icon: 'bi-slash-lg', desc: 'Click to add points along a line, then complete the drawing.' },
       { id: 'drawPolygon', category: 'Draw', label: 'Draw Polygon', el: '#toolDrawPolygon', keys: '3', when: notDrawing,
@@ -1009,6 +1009,15 @@
        shown only while an operation runs) — this is a brief, auto-dismissing
        result notification shown once something finishes, e.g. "N features
        imported successfully". -->
+  <!-- Drawn features still being saved in the background, or not saved. -->
+  <div id="drawSaveStatus" class="global-toast draw-save-status" role="status" hidden>
+    <span class="global-toast-spinner" id="drawSaveSpinner"></span>
+    <span id="drawSaveMsg"></span>
+    <span class="draw-save-actions" id="drawSaveFailed" hidden>
+      <button type="button" id="btnDrawSaveRetry">Try again</button>
+      <button type="button" id="btnDrawSaveDiscard">Discard</button>
+    </span>
+  </div>
   <div id="resultToast" class="global-toast result-toast" hidden>
     <i class="bi bi-check-circle-fill" id="resultToastIcon"></i>
     <span id="resultToastMsg"></span>
@@ -1848,6 +1857,12 @@
     // A polygon's list repeats nodes where its rings close.
     const uniqueNodes = (tag) => (tagGeomType(tag) === 'Polygon' ? polygonRings(tag._nodes).flat() : tag._nodes || []);
 
+    // While drawing, a click on a handle places a point exactly on that node.
+    function onNodeHandleClick(e) {
+      L.DomEvent.stopPropagation(e);
+      if (drawMode) handleMapDrawClick(e.target.getLatLng());
+    }
+
     function showNodeMarkers(tag) {
       clearNodeMarkers();
       const nodes = uniqueNodes(tag);
@@ -1871,7 +1886,7 @@
         // since circleMarker doesn't support drag natively â€” use a DivIcon marker instead)
         marker._nodeId = id;
         marker._tag = tag;
-        marker.on('click', (e) => L.DomEvent.stopPropagation(e));
+        marker.on('click', onNodeHandleClick);
         nodeMarkerGroup.addLayer(marker);
       });
 
@@ -1891,7 +1906,7 @@
         const marker = L.marker([pos.lat, pos.lon], { icon, draggable: true, zIndexOffset: 2000 });
         marker._nodeId = id;
         marker._tag = tag;
-        marker.on('click', (e) => L.DomEvent.stopPropagation(e));
+        marker.on('click', onNodeHandleClick);
         marker.on('dragstart', function () {
           this.getElement().querySelector('circle').setAttribute('fill', '#2563eb');
           clearMidpointMarkers(); // hide midpoints while dragging
@@ -2042,7 +2057,7 @@
               });
               const m = L.marker([pos.lat, pos.lon], { icon, draggable: true, zIndexOffset: 1500 });
               m._nodeId = id; m._tag = tag;
-              m.on('click', (e) => L.DomEvent.stopPropagation(e));
+              m.on('click', onNodeHandleClick);
               m.on('dragstart', function () {
                 this.getElement()?.querySelector('circle')?.setAttribute('fill', '#059669');
                 clearMidpointMarkers();
@@ -2158,6 +2173,7 @@
 
         marker.on('click', function (e) {
           L.DomEvent.stopPropagation(e);
+          if (drawMode) { handleMapDrawClick(e.latlng); return; }
           addNodeAtMidpoint(this._tag, this._afterNodeId, this._midLon, this._midLat);
         });
         midpointMarkerGroup.addLayer(marker);
@@ -3247,6 +3263,7 @@
       clearFeatureSelection(); // the whole layer is about to be rebuilt
       const bounds = map.getBounds();
       const extent = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+      const drawnMeanwhile = drawnDuringLoad = [];
       try {
         const res = await authFetch('/survey/getFeatures', {
           method: 'POST',
@@ -3290,6 +3307,10 @@
           visible: true,
         });
         surveyFeaturesEntryId = entry.id;
+        // Features saved while this was loading may be missing from the response.
+        if (drawnDuringLoad === drawnMeanwhile) drawnDuringLoad = null;
+        const loadedIds = new Set((data.gisTags || []).map((tag) => tag._id));
+        drawnMeanwhile.filter((r) => !loadedIds.has(r.gisTag._id)).forEach(addDrawnFeatureToMap);
         // If global edit mode is active, refresh all node handles with the new data
         if (globalEditMode) showAllNodeHandles();
       } catch (err) {
@@ -3298,6 +3319,7 @@
           alert('Failed to load features: ' + err.message);
         }
       } finally {
+        if (drawnDuringLoad === drawnMeanwhile) drawnDuringLoad = null;
         hideLoader();
         if (loadBtn) loadBtn.disabled = false;
       }
@@ -4399,7 +4421,7 @@
     }
 
     document.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => {
-      btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      btn.addEventListener('click', () => { savePlacedPoint(); setTool(btn.dataset.tool); });
     });
 
     // ---- Select by rectangle (QGIS-style) ----
@@ -5088,14 +5110,18 @@
     let drawMode = null; // null | 'point' | 'line' | 'polygon'
     let drawingPoints = []; // L.LatLng[], map click order
     let drawPreviewLayer = null;
+    let drawPreview = null; // the parts of drawPreviewLayer, see redrawDrawPreview
+    let drawnDuringLoad = null; // features saved while loadSurveyFeatures runs
     let drawnFeaturesEntryId = null;
 
+    const DRAW_CLICK_TOLERANCE_PX = 12; // dragging further than this pans the map
     const DRAW_MIN_POINTS = { point: 1, line: 2, polygon: 3, rectangle: 2, splitter: 2 };
 
     function clearDrawPreview() {
       if (drawPreviewLayer) {
         map.removeLayer(drawPreviewLayer);
         drawPreviewLayer = null;
+        drawPreview = null;
       }
     }
 
@@ -5125,6 +5151,9 @@
       // enabled) reads as "pan the map", not "click to place a point" â€” swap
       // to a plain pointer while drawing.
       map.getContainer().classList.toggle('drawing-mode', mode !== null);
+      // The mouse is often still moving during a fast click. Leaflet's 3px
+      // limit turned such clicks into pans and the point was lost.
+      map.dragging._draggable.options.clickTolerance = mode !== null ? DRAW_CLICK_TOLERANCE_PX : 3;
       if (mode !== null) {
         // Entering a draw mode exits whatever select/pan tool was active â€”
         // they'd otherwise fight over the same map clicks. Deselect every
@@ -5178,7 +5207,7 @@
     // location stays visible once the cursor moves on, same as the React
     // app marking every drawn vertex.
     function vertexMarker(latlng) {
-      return L.circleMarker(latlng, { radius: 5, color: '#00e5ff', fillColor: '#00e5ff', fillOpacity: 1, weight: 2 });
+      return L.circleMarker(latlng, { interactive: false, radius: 5, color: '#00e5ff', fillColor: '#00e5ff', fillOpacity: 1, weight: 2 });
     }
 
     // ---------- Live length/area while drawing (mirrors Map.tsx's
@@ -5252,51 +5281,83 @@
       }
     }
 
-    function addAreaLabel(group, ring) {
-      if (ring.length < 3) return;
-      const lat = ring.reduce((sum, p) => sum + p.lat, 0) / ring.length;
-      const lng = ring.reduce((sum, p) => sum + p.lng, 0) / ring.length;
-      group.addLayer(measureLabel(L.latLng(lat, lng), formatArea(geodesicAreaMeters(ring))));
+    // Updated in place rather than rebuilt: this runs on every click and mouse
+    // move, so only what changed (usually just the side at the cursor) is touched.
+    function redrawDrawPreview(extraPoint) {
+      if (drawingPoints.length === 0) { clearDrawPreview(); return; }
+      if (!drawPreview || drawPreview.mode !== drawMode) {
+        clearDrawPreview();
+        drawPreviewLayer = L.layerGroup().addTo(map);
+        drawPreview = { mode: drawMode, markers: [], labels: [], shape: null, areaLabel: null };
+      }
+      const preview = drawPreview;
+      const group = drawPreviewLayer;
+      const isRectangle = drawMode === 'rectangle';
+      const isArea = isRectangle || drawMode === 'polygon';
+
+      const placed = isRectangle ? drawingPoints.slice(0, 1) : drawingPoints;
+      while (preview.markers.length > placed.length) group.removeLayer(preview.markers.pop());
+      placed.forEach((p, i) => {
+        if (!preview.markers[i]) group.addLayer(preview.markers[i] = vertexMarker(p));
+        else if (preview.markers[i].getLatLng() !== p) preview.markers[i].setLatLng(p);
+      });
+
+      let points = extraPoint ? [...drawingPoints, extraPoint] : drawingPoints;
+      if (isRectangle && points.length >= 2) points = rectangleCorners(points[0], points[points.length - 1]);
+
+      if (points.length < 2) {
+        if (preview.shape) group.removeLayer(preview.shape);
+        preview.shape = null;
+      } else {
+        const line = drawMode === 'line' && readAttributeFields('new', 'LineString');
+        const cutsHole = isArea && drawInsideMode() !== 'polygon';
+        const style = { color: line ? line.color : cutsHole ? '#fb923c' : '#00e5ff', weight: line ? line.strokeWidth : 2 };
+        if (!preview.shape) {
+          const options = { ...style, dashArray: '4,3', interactive: false };
+          preview.shape = isArea ? L.polygon(points, { ...options, fillOpacity: 0.15 }) : L.polyline(points, options);
+          group.addLayer(preview.shape);
+        } else {
+          preview.shape.setLatLngs(points);
+          const { color, weight } = preview.shape.options;
+          if (color !== style.color || weight !== style.weight) preview.shape.setStyle(style);
+        }
+      }
+
+      const sides = isRectangle ? 0 : points.length - 1;
+      const zoom = map.getZoom(); // labels are offset in pixels
+      while (preview.labels.length > sides) group.removeLayer(preview.labels.pop().marker);
+      for (let i = 0; i < sides; i++) {
+        const a = points[i], b = points[i + 1], old = preview.labels[i];
+        if (old && old.a === a && old.b === b && old.zoom === zoom) continue;
+        const marker = setMeasureLabel(group, old && old.marker, midpointOffset(a, b), formatDistance(haversineMeters(a, b)));
+        preview.labels[i] = { a, b, zoom, marker };
+      }
+
+      if (isArea && points.length >= 3) {
+        const lat = points.reduce((sum, p) => sum + p.lat, 0) / points.length;
+        const lng = points.reduce((sum, p) => sum + p.lng, 0) / points.length;
+        preview.areaLabel = setMeasureLabel(group, preview.areaLabel, L.latLng(lat, lng), formatArea(geodesicAreaMeters(points)));
+      } else if (preview.areaLabel) {
+        group.removeLayer(preview.areaLabel);
+        preview.areaLabel = null;
+      }
     }
 
-    function redrawDrawPreview(extraPoint) {
-      clearDrawPreview();
-      const group = L.layerGroup();
-
-      if (drawMode === 'rectangle') {
-        if (drawingPoints.length === 0) return;
-        group.addLayer(vertexMarker(drawingPoints[0]));
-        const second = extraPoint || drawingPoints[1];
-        if (second) {
-          const corners = rectangleCorners(drawingPoints[0], second);
-          group.addLayer(L.polygon(corners, { color: drawInsideMode() === 'polygon' ? '#00e5ff' : '#fb923c', weight: 2, dashArray: '4,3', fillOpacity: 0.15 }));
-          addAreaLabel(group, corners);
-        }
-        drawPreviewLayer = group.addTo(map);
-        return;
+    // Moves a label and changes its text, or adds it if there's none yet.
+    function setMeasureLabel(group, marker, latlng, text) {
+      if (!marker) {
+        marker = measureLabel(latlng, text);
+        group.addLayer(marker);
+        return marker;
       }
-
-      if (drawingPoints.length === 0) return;
-      drawingPoints.forEach((p) => group.addLayer(vertexMarker(p)));
-
-      const points = extraPoint ? [...drawingPoints, extraPoint] : drawingPoints;
-      if (points.length >= 2) {
-        const line = drawMode === 'line' && readAttributeFields('new', 'LineString');
-        const cutsHole = drawMode === 'polygon' && drawInsideMode() !== 'polygon';
-        const shapeOptions = { color: line ? line.color : cutsHole ? '#fb923c' : '#00e5ff', weight: line ? line.strokeWidth : 2, dashArray: '4,3' };
-        group.addLayer(
-          drawMode === 'polygon'
-            ? L.polygon(points, { ...shapeOptions, fillOpacity: 0.15 })
-            : L.polyline(points, shapeOptions)
-        );
-        addSegmentDistanceLabels(group, points);
-        if (drawMode === 'polygon' && points.length >= 3) addAreaLabel(group, points);
-      }
-      drawPreviewLayer = group.addTo(map);
+      marker.setLatLng(latlng);
+      const el = marker.getElement();
+      if (el && el.textContent !== text) el.textContent = text;
+      return marker;
     }
 
     document.querySelectorAll('.tool-btn[data-draw]').forEach((btn) => {
-      btn.addEventListener('click', () => setDrawMode(drawMode === btn.dataset.draw ? null : btn.dataset.draw));
+      btn.addEventListener('click', () => { savePlacedPoint(); setDrawMode(drawMode === btn.dataset.draw ? null : btn.dataset.draw); });
     });
 
     // Shared by the map's own click handler AND every feature layer's click
@@ -5305,11 +5366,16 @@
     // feature. Smart Draw in particular MUST receive clicks that land on a
     // polygon's edge (that's the whole point of it), so feature layers defer
     // to this instead of treating that click as a selection while drawing.
-    // Track last click for double-click detection inside the click handler.
     // Leaflet's dblclick event is unreliable when doubleClickZoom state changes,
-    // so we detect the double-click directly in the click handler.
-    let _lastDrawClickTime = 0;
-    let _lastDrawClickLatLng = null;
+    // so a double-click is detected here: the same spot ON SCREEN. (Measured on
+    // the ground, fast clicks on the corners of a small building were mistaken
+    // for a double-click and ended the shape.)
+    let _lastDrawClick = null; // { time, point }
+    function isRepeatDrawClick(latlng) {
+      const last = _lastDrawClick;
+      _lastDrawClick = { time: Date.now(), point: map.latLngToContainerPoint(latlng) };
+      return !!last && _lastDrawClick.time - last.time < 400 && _lastDrawClick.point.distanceTo(last.point) < 6;
+    }
 
     // ---- Node Snap / Magnet ------------------------------------------------
     let snapEnabled = localStorage.getItem('gis_snapEnabled') === 'true';
@@ -5336,7 +5402,15 @@
       if (!snapEnabled) return null;
       const clickPt = map.latLngToContainerPoint(cursorLatLng);
       let best = null, bestDistSq = SNAP_PX * SNAP_PX;
+      // Runs on every mouse move over every loaded node, so rule out the far
+      // ones by plain comparison before the costly projection.
+      const reach = L.latLngBounds(
+        map.containerPointToLatLng(clickPt.subtract([SNAP_PX, SNAP_PX])),
+        map.containerPointToLatLng(clickPt.add([SNAP_PX, SNAP_PX]))
+      );
+      const south = reach.getSouth(), north = reach.getNorth(), west = reach.getWest(), east = reach.getEast();
       const checkNode = (nd) => {
+        if (nd.lat < south || nd.lat > north || nd.lon < west || nd.lon > east) return;
         const pt = map.latLngToContainerPoint([nd.lat, nd.lon]);
         const dSq = (pt.x - clickPt.x) * (pt.x - clickPt.x) + (pt.y - clickPt.y) * (pt.y - clickPt.y);
         if (dSq < bestDistSq) { bestDistSq = dSq; best = nd; }
@@ -5349,6 +5423,7 @@
         };
         scan(entry.layer);
       });
+      drawSaves.forEach((job) => job.points.forEach(checkNode)); // drawn, still being saved
       if (!best) return null;
       return { latlng: L.latLng(best.lat, best.lon), nodeId: best.id };
     }
@@ -5382,7 +5457,12 @@
       const _snap = findSnapNode(rawLatlng);
       const latlng = _snap ? _snap.latlng : rawLatlng;
       if (drawMode === 'point') {
-        if (drawingPoints.length === 0) drawingPoints = [latlng];
+        // Placing the next point saves the one before it, so there's no need to
+        // confirm each one, and a misplaced one can still be undone.
+        const repeat = isRepeatDrawClick(rawLatlng);
+        savePlacedPoint();
+        if (repeat) return;
+        drawingPoints = [latlng];
         redrawDrawPreview();
         updateDrawUI();
         return;
@@ -5412,26 +5492,14 @@
         return;
       }
 
-      // Detect double-click for polygon / line: same spot within 400 ms â†’ complete
-      const now = Date.now();
-      const isDoubleClick =
-        _lastDrawClickLatLng &&
-        now - _lastDrawClickTime < 400 &&
-        map.distance(_lastDrawClickLatLng, latlng) < 15;
-
-      if (isDoubleClick && (drawMode === 'polygon' || drawMode === 'line')) {
-        _lastDrawClickTime = 0;
-        _lastDrawClickLatLng = null;
-        const minPts = DRAW_MIN_POINTS[drawMode] || 1;
-        if (drawingPoints.length >= minPts) {
-          const typeByMode = { line: 'LineString', polygon: 'Polygon' };
-          submitDrawnFeature(drawingPoints.map((p) => [p.lng, p.lat]), typeByMode[drawMode]);
-        }
+      // Double-click completes a polygon / line. Also swallows the rest of a
+      // triple click, when there is nothing left to complete.
+      if (isRepeatDrawClick(rawLatlng)) {
+        if (drawingPoints.length >= DRAW_MIN_POINTS[drawMode]) completeDrawing();
         return;
       }
-
-      _lastDrawClickTime = now;
-      _lastDrawClickLatLng = latlng;
+      const last = drawingPoints[drawingPoints.length - 1];
+      if (last && last.equals(latlng, 1e-9)) return; // snapped to the same node again
       drawingPoints.push(latlng);
       redrawDrawPreview();
       updateDrawUI();
@@ -5502,7 +5570,9 @@
 
     document.getElementById('btnDrawCancel').addEventListener('click', () => setTool('pan'));
 
-    document.getElementById('btnDrawComplete').addEventListener('click', () => {
+    document.getElementById('btnDrawComplete').addEventListener('click', completeDrawing);
+
+    function completeDrawing() {
       if (!drawMode || drawingPoints.length < (DRAW_MIN_POINTS[drawMode] || 1)) return;
       const typeByMode = { point: 'Point', line: 'LineString', polygon: 'Polygon' };
       const coordinates =
@@ -5510,78 +5580,168 @@
           ? [drawingPoints[0].lng, drawingPoints[0].lat]
           : drawingPoints.map((p) => [p.lng, p.lat]);
       submitDrawnFeature(coordinates, typeByMode[drawMode]);
-    });
+    }
+    function savePlacedPoint() {
+      if (drawMode === 'point' && drawingPoints.length) completeDrawing();
+    }
 
-    // Shared by the Complete button (point/line/polygon) and rectangle's
-    // auto-complete-on-second-click.
-    async function submitDrawnFeature(coordinates, type) {
+    // Shared by completeDrawing, rectangle's second click and Smart Draw. The
+    // feature is saved in the background, so the next one can be drawn at once.
+    function submitDrawnFeature(coordinates, type) {
       if (type === 'Polygon' && (drawMode === 'polygon' || drawMode === 'rectangle') && drawInsideMode() !== 'polygon') {
         return submitHole(coordinates, drawInsideMode() === 'fill');
       }
-      const completeBtn = document.getElementById('btnDrawComplete');
-      const prevMode = drawMode; // remember so we can restart the same tool
-      completeBtn.disabled = true;
       const attrs = readAttributeFields('new', type);
-      try {
-        // Points placed on existing nodes use those nodes, so the features
-        // stay joined when one is moved.
-        const points = type === 'Point' ? [] : coordinates.map(([lon, lat]) => ({ lat, lon }));
-        if (points.some((p) => findNodeAt(p))) {
-          const nodes = [];
-          for (const p of points) nodes.push(await nodeAt(p, nodes));
-          const created = await postJson('/survey/createPolygonWithNodes', { nodeIds: nodes.map((nd) => nd.id), type });
-          document.getElementById('newName').value = '';
-          Object.keys(attrs).forEach((key) => { if (!attrs[key]) delete attrs[key]; });
-          if (Object.keys(attrs).length) {
+      Object.keys(attrs).forEach((key) => { if (!attrs[key]) delete attrs[key]; });
+      document.getElementById('newName').value = '';
+
+      // Points placed on existing nodes use those nodes, so the features stay
+      // joined when one is moved. Looked up now, as the map may be reloaded
+      // before this feature's turn to be saved.
+      const points = type === 'Point' ? [] : coordinates.map(([lon, lat]) => ({ lat, lon }));
+      const taken = [];
+      points.forEach((p) => {
+        p.node = findNodeAt(p, taken);
+        if (p.node) taken.push(p.node);
+      });
+
+      const latlngs = points.map((p) => [p.lat, p.lon]);
+      const style = { color: attrs.color || '#00e5ff', weight: attrs.strokeWidth || 2, dashArray: '4,3', interactive: false };
+      const layer = type === 'Point' ? L.circleMarker([coordinates[1], coordinates[0]], { ...style, radius: 6 })
+        : type === 'Polygon' ? L.polygon(latlngs, { ...style, fillOpacity: 0.15 }) : L.polyline(latlngs, style);
+      drawSaves.push({ type, coordinates, points, attrs, layer: layer.addTo(map), cityApiBase: authState.cityApiBase, error: null });
+      setDrawMode(drawMode); // ready for the next shape with the same tool
+      runDrawSaves();
+    }
+
+    // ---- Saving drawn features in the background ----
+    // One at a time, in the order drawn: the server numbers features by counting
+    // up from the last one, and a later feature may share an earlier one's new
+    // nodes. Features that could not be saved stay here, and on the map in red,
+    // until saved by Try again or discarded.
+    const drawSaves = []; // { type, coordinates, points, attrs, layer, cityApiBase, error }
+    let drawSaveRun = null; // promise while saving
+
+    function runDrawSaves() {
+      if (!drawSaveRun) {
+        drawSaveRun = (async () => {
+          let job;
+          while ((job = drawSaves.find((j) => !j.error))) {
+            showDrawSaveStatus();
             try {
-              await updateGisTag(created.gisTag._id, attrs);
+              await saveDrawnFeature(job);
+              drawSaves.splice(drawSaves.indexOf(job), 1);
+              job.layer.remove();
             } catch (err) {
-              console.error('Could not set attributes', err);
-              showResultToast('Feature saved, but its name and other details were not', { isError: true });
+              console.error('Failed to save drawn feature', err);
+              job.error = err.message || 'unknown error';
+              job.layer.setStyle({ color: '#ef4444' });
             }
           }
-          setDrawMode(prevMode);
-          await loadSurveyFeatures();
-          return;
-        }
+          drawSaveRun = null;
+          showDrawSaveStatus();
+          if (globalEditMode) showAllNodeHandles();
+        })();
+      }
+      return drawSaveRun;
+    }
 
-        const res = await authFetch('/survey/createPolygon', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            coordinates,
-            type,
-            ...(attrs.gisName && { gisName: attrs.gisName }),
-            ...(attrs.questionType && { questionType: attrs.questionType }),
-            ...(attrs.color && { color: attrs.color }),
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const result = await res.json();
-        document.getElementById('newName').value = '';
-        // createPolygon doesn't accept a stroke width, so set it separately.
-        // The feature already exists, so a failure here is only a warning.
-        if (attrs.strokeWidth > 1) {
-          try {
-            await updateGisTag(result.gisTag._id, { strokeWidth: attrs.strokeWidth });
-          } catch (err) {
-            console.error('Could not set stroke width', err);
-            showResultToast('Feature saved, but its stroke width was not', { isError: true });
-          }
-        }
+    async function saveDrawnFeature({ type, coordinates, points, attrs, cityApiBase }) {
+      // After signing in again, possibly to another city.
+      if (authState.cityApiBase !== cityApiBase) throw new Error('sign in to the city it was drawn in');
 
-        // Always reload from server so the feature is in the survey-features layer
-        // (avoids duplicates when the user later clicks Load Data)
-        setDrawMode(prevMode);
-        await loadSurveyFeatures();
+      // Nodes that exist by now, e.g. of the neighbor drawn just before.
+      const taken = points.map((p) => p.node).filter(Boolean);
+      points.filter((p) => !p.node).forEach((p) => {
+        p.node = findNodeAt(p, taken);
+        if (p.node) taken.push(p.node);
+      });
+
+      let result;
+      let extra; // what the create call doesn't accept
+      if (taken.length) {
+        await Promise.all(points.filter((p) => !p.node).map(async (p) => {
+          const node = await postJson('/survey/createNode', { coordinates: [p.lon, p.lat] });
+          p.node = { id: node.id, lat: p.lat, lon: p.lon };
+        }));
+        result = await postJson('/survey/createPolygonWithNodes', { nodeIds: points.map((p) => p.node.id), type });
+        result.nodes = points.map(({ node }) => ({ id: node.id, coordinates: [node.lon, node.lat] }));
+        extra = attrs;
+      } else {
+        const { strokeWidth, ...accepted } = attrs;
+        result = await postJson('/survey/createPolygon', { coordinates, type, ...accepted });
+        extra = strokeWidth > 1 ? { strokeWidth } : {};
+      }
+
+      // The feature exists from here on, so nothing below may count as a failed
+      // save: trying again would create it twice.
+      if (Object.keys(extra).length) {
+        try {
+          await updateGisTag(result.gisTag._id, extra);
+          Object.assign(result.gisTag, extra);
+        } catch (err) {
+          console.error('Could not set attributes', err);
+          showResultToast('Feature saved, but its name and other details were not', { isError: true });
+        }
+      }
+      try {
+        let loaded = false; // by a Load Data in the meantime
+        forEachGisLayer((l) => { if (l._tag._id === result.gisTag._id) loaded = true; });
+        if (!loaded) addDrawnFeatureToMap(result);
       } catch (err) {
-        console.error('Failed to save drawn feature', err);
-        if (err.message !== 'Session expired. Please sign in again.' && err.message !== 'Not signed in') {
-          alert('Failed to save feature: ' + err.message);
-        }
-        completeBtn.disabled = false;
+        console.error('Could not show the saved feature', err);
+        showResultToast('Feature saved. Click Load Data to see it.', { isError: true });
       }
     }
+
+    function showDrawSaveStatus() {
+      const failed = drawSaves.filter((j) => j.error);
+      const saving = drawSaves.length - failed.length;
+      document.getElementById('drawSaveStatus').hidden = drawSaves.length === 0;
+      document.getElementById('drawSaveSpinner').hidden = saving === 0;
+      document.getElementById('drawSaveFailed').hidden = failed.length === 0;
+      document.getElementById('drawSaveMsg').textContent = [
+        saving && `Saving ${plural(saving, 'feature')}`,
+        failed.length && `${plural(failed.length, 'feature')} not saved: ${failed[0].error}`,
+      ].filter(Boolean).join(' · ');
+    }
+    document.getElementById('btnDrawSaveRetry').addEventListener('click', () => {
+      drawSaves.filter((j) => j.error).forEach((job) => {
+        job.error = null;
+        job.layer.setStyle({ color: job.attrs.color || '#00e5ff' });
+      });
+      runDrawSaves();
+    });
+    document.getElementById('btnDrawSaveDiscard').addEventListener('click', async () => {
+      const failed = drawSaves.filter((j) => j.error);
+      if (!await showConfirm(`Discard ${plural(failed.length, 'drawn feature')} that could not be saved? This cannot be undone.`, { title: 'Discard Features', danger: true })) return;
+      failed.filter((job) => job.error && drawSaves.includes(job)).forEach((job) => {
+        drawSaves.splice(drawSaves.indexOf(job), 1);
+        job.layer.remove();
+      });
+      showDrawSaveStatus();
+    });
+
+    // Closing the window would lose what isn't saved yet.
+    let closeWithUnsaved = false;
+    window.addEventListener('beforeunload', async (e) => {
+      if (closeWithUnsaved || drawSaves.length === 0) return;
+      e.preventDefault();
+      e.returnValue = false;
+      const close = await _openDialog({
+        title: 'Not Saved Yet',
+        message: `${plural(drawSaves.length, 'drawn feature')} not saved yet. Close the app and lose them?`,
+        icon: 'bi-exclamation-triangle',
+        iconClass: '#f87171',
+        buttons: [
+          { label: 'Close anyway', value: true, primary: false },
+          { label: 'Keep working', value: false, primary: true },
+        ],
+      });
+      if (!close) return;
+      closeWithUnsaved = true;
+      window.close();
+    });
 
     // Adds a just-created feature (createPolygon's response: { gisTag, nodes })
     // to a dedicated "Drawn Features" layer, reusing the same node-ID
@@ -5604,8 +5764,10 @@
       }
       const nodeMap = new Map((result.nodes || []).map((n) => [String(n.id), n.coordinates]));
       const latlngs = resolveTagLatLngs(result.gisTag, nodeMap);
+      result.gisTag._resolvedLonLats = latlngs.map(([lat, lon]) => [lon, lat]);
       const layer = buildFeatureLayer(result.gisTag, latlngs, entry.paneName);
       if (layer) entry.layer.addLayer(layer);
+      if (drawnDuringLoad) drawnDuringLoad.push(result);
       updateCategoryLegend();
     }
 
@@ -5822,8 +5984,18 @@
       return best && best.area < smallestBlocked ? best : null;
     }
 
+    // Splitting and cutting holes work on saved features, so anything just drawn
+    // has to be saved first.
+    async function waitForDrawSaves() {
+      if (!drawSaveRun) return;
+      showLoader('Saving...');
+      try { await drawSaveRun; } finally { hideLoader(); }
+    }
+
     async function submitHole(coordinates, fill) {
       const prevMode = drawMode;
+      document.getElementById('btnDrawComplete').disabled = true;
+      await waitForDrawSaves();
       const problem = (message) => { setDrawMode(prevMode); alert(message); };
       if (updatedNodes.size > 0) return problem('You have moved points that are not saved yet. Save or undo them first, then make the hole.');
       const shape = coordinates.map(([lon, lat]) => ({ lat, lon }))
@@ -5881,6 +6053,9 @@
         alert('You have moved points that are not saved yet. Save or undo them first, then split.');
         return;
       }
+      splitBusy = true;
+      await waitForDrawSaves();
+      splitBusy = false;
       // Clicks this close to the boundary count as on it.
       const tolerance = map.distance(p1, map.containerPointToLatLng(map.latLngToContainerPoint(p1).add([SNAP_TOLERANCE_PX, 0])));
       let targets = findSplitTargets(p1, p2, tolerance);
