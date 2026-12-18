@@ -29,7 +29,7 @@ function findQgisPythons() {
 const PYTHON_CANDIDATES = [
   process.env.GIS_IO_PYTHON,
   ...findQgisPythons(),
-  'python',
+  process.platform === 'win32' ? 'python' : 'python3',
 ].filter(Boolean);
 
 // In a packaged build gis-io-layer is shipped unpacked under resources/
@@ -40,7 +40,7 @@ const BRIDGE_SCRIPT = __dirname.includes('app.asar')
 
 function resolvePython() {
   for (const candidate of PYTHON_CANDIDATES) {
-    if (candidate === 'python' || path.isAbsolute(candidate) === false) return candidate;
+    if (!path.isAbsolute(candidate)) return candidate;
     if (fs.existsSync(candidate)) return candidate;
   }
   return 'python';
@@ -75,6 +75,14 @@ class GisIoBridge {
       // them for debugging without ever touching the stdout JSON stream.
       console.error('[gis_io_bridge]', chunk.toString().trim());
     });
+
+    // No such program: without this the app itself would stop with an error.
+    this.proc.on('error', (err) => {
+      for (const { reject } of this.pending.values()) reject(err);
+      this.pending.clear();
+      this.proc = null;
+    });
+    this.proc.stdin.on('error', () => {}); // it stopped while being written to; 'exit' reports it
 
     this.proc.on('exit', (code) => {
       console.error(`[gis_io_bridge] exited with code ${code}`);

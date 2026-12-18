@@ -208,6 +208,20 @@ ipcMain.handle('georef:openImage', async (event) => {
   };
 });
 
+// Any drawing or picture the page can't read by itself. Problems come back as
+// { error }, worded for the user.
+ipcMain.handle('georef:openSource', async (_event, filePath) => {
+  if (!gisIo.proc) return { error: 'this format needs QGIS installed on this computer. Install QGIS, then restart the app' };
+  try {
+    return await gisIo.call('open_georef_source', { path: filePath });
+  } catch (err) {
+    console.error('Georeferencing source not opened', err);
+    if (/\.dwg$/i.test(filePath)) return { error: 'this DWG version is not supported. In your CAD program, save it as DXF and try again' };
+    if (/UnsupportedFormatError/.test(err.message)) return { error: 'the format is not supported, or the file is damaged' };
+    return { error: err.message.replace(/^\w+(Error|Exception): /, '') };
+  }
+});
+
 ipcMain.handle('georef:run', async (_event, { filePath, gcps, order }) => {
   const result = await gisIo.call('georeference_image', { path: filePath, gcps, order });
   return {

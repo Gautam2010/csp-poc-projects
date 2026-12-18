@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('gisAPI', {
   importVector: () => ipcRenderer.invoke('vector:import'),
@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('gisAPI', {
   getConfig: () => ipcRenderer.invoke('app:getConfig'),
   georefOpenWindow: () => ipcRenderer.invoke('georef:openWindow'),
   onGeorefResult: (callback) => ipcRenderer.on('georef:addLayer', (_event, result) => callback(result)),
+  openGeorefSource: (file) => ipcRenderer.invoke('georef:openSource', webUtils.getPathForFile(file)),
   exportGeorefTiff: (payload) => ipcRenderer.invoke('georef:exportTiff', payload),
   copyToClipboard: (text) => ipcRenderer.invoke('app:copyToClipboard', text),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),

@@ -71,6 +71,7 @@ class VectorFeature:
     geometry_type: str
     attributes: dict[str, Any]  # NULL fields are present with value None
     validity: GeometryValidity | None  # None if validation was not requested
+    style: str | None = None  # OGR style string (CAD colours, ...), if the source has one
 
 
 @dataclass
@@ -202,6 +203,7 @@ def _convert_feature(ogr_feature, *, validate: bool) -> VectorFeature:
         geometry_type=geometry_type,
         attributes=attributes,
         validity=validity,
+        style=ogr_feature.GetStyleString(),
     )
 
 

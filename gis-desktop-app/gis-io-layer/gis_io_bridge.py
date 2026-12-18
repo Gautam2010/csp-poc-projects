@@ -78,6 +78,7 @@ from gis_io.raster import open_raster_layer  # noqa: E402
 from gis_io.vector import open_vector_layer  # noqa: E402
 
 MAX_PREVIEW_DIM = 2048
+MAX_GEOREF_DIM = 6000  # a scan being georeferenced is kept, so it needs more detail
 
 
 def _emit(obj: dict) -> None:
@@ -230,8 +231,8 @@ def cmd_open_raster(args: dict) -> dict:
     }
 
 
-def _render_png_preview(ds, width, height, bands=None) -> bytes:
-    """Downsample ``ds`` to at most MAX_PREVIEW_DIM per side and return PNG
+def _render_png_preview(ds, width, height, bands=None, max_dim=MAX_PREVIEW_DIM) -> bytes:
+    """Downsample ``ds`` to at most ``max_dim`` per side and return PNG
     bytes. PNG can only hold Byte (or UInt16 grayscale) data, so a non-Byte
     source (Float32 DEM, Int16 imagery, ...) has each band's value range
     stretched into 0-255 first, or CreateCopy to PNG fails outright.
@@ -248,11 +249,18 @@ def _render_png_preview(ds, width, height, bands=None) -> bytes:
         needs_byte_scale = any(band.pixel_type.value != "Byte" for band in bands)
         band_indices = [band.index for band in bands]
 
-    scale = min(1.0, MAX_PREVIEW_DIM / max(width, height, 1))
+    # PNG holds at most four bands; show the first three of e.g. multispectral imagery.
+    too_many_bands = len(band_indices) > 4
+    if too_many_bands:
+        band_indices = band_indices[:3]
+
+    scale = min(1.0, max_dim / max(width, height, 1))
     preview_width = max(1, round(width * scale))
     preview_height = max(1, round(height * scale))
 
     translate_kwargs = {"width": preview_width, "height": preview_height}
+    if too_many_bands:
+        translate_kwargs["bandList"] = band_indices
     if needs_byte_scale:
         translate_kwargs["outputType"] = gdal.GDT_Byte
         translate_kwargs["scaleParams"] = [
@@ -291,6 +299,86 @@ def cmd_open_image_preview(args: dict) -> dict:
     png_bytes = _render_png_preview(ds, width, height)
 
     return {"width": width, "height": height, "png_base64": base64.b64encode(png_bytes).decode("ascii")}
+
+
+def cmd_open_georef_source(args: dict) -> dict:
+    """Open any file to be placed by hand with ground control points.
+
+    Unlike ``open_vector``, coordinates are NOT turned into longitude/latitude:
+    a CAD drawing has none yet. A source with a CRS comes back in EPSG:3857, so
+    its shape looks as it does on the map; one without keeps its own units.
+
+    Returns {"kind": "vector", "layers": [{name, features}], "crs"} or
+    {"kind": "raster", "png_base64", "crs"}.
+    """
+    _gdal, ogr, osr = require_gdal()
+    path = args["path"]
+    lower = path.lower()
+    if lower.endswith(".zip") and not lower.endswith(".gdb.zip"):
+        path = "/vsizip/" + path.replace("\\", "/")  # e.g. a zipped shapefile
+
+    opened = open_dataset(path)
+    ds = opened.gdal_dataset
+
+    # A PDF offers both its lines and the whole page; only the page is complete.
+    if ds.RasterCount > 0 and (opened.kind == "raster" or opened.driver_short_name == "PDF"):
+        png_bytes = _render_png_preview(ds, ds.RasterXSize, ds.RasterYSize, max_dim=MAX_GEOREF_DIM)
+        return {
+            "kind": "raster",
+            "crs": None,
+            "png_base64": base64.b64encode(png_bytes).decode("ascii"),
+        }
+    if opened.kind != "vector":
+        raise ValueError("the file holds several datasets. Export the one you need to GeoTIFF first")
+
+    mercator = osr.SpatialReference()
+    mercator.ImportFromEPSG(3857)
+    mercator.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+
+    crs_name = None
+    layers_out = []
+    for layer_info in opened.layers:
+        layer = open_vector_layer(ds, layer_info.index)
+        transform = None
+        if layer.crs is not None:
+            src_sr = osr.SpatialReference()
+            src_sr.ImportFromWkt(layer.crs.wkt)
+            src_sr.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            crs_name = crs_name or src_sr.GetName()
+            transform = osr.CoordinateTransformation(src_sr, mercator)
+
+        features = []
+        for feature in layer.iter_features():
+            if not feature.geometry_wkb:
+                continue
+            geom = _plain_geometry(ogr.CreateGeometryFromWkb(feature.geometry_wkb), ogr)
+            if geom is None or geom.IsEmpty():
+                continue
+            properties = dict(feature.attributes)
+            properties["metadata"] = {"fid": feature.fid}
+            features.append(
+                {
+                    "id": feature.fid,
+                    "geometry": _geometry_to_geojson(geom, transform),
+                    "properties": properties,
+                    "style": feature.style,
+                }
+            )
+        layers_out.append({"name": layer.name, "features": features})
+
+    return {"kind": "vector", "crs": crs_name, "layers": layers_out}
+
+
+def _plain_geometry(geom, ogr):
+    """``geom`` using only types GeoJSON has: curves become short lines, and 3D
+    surfaces (CAD faces, TINs) become polygons."""
+    if geom is None:
+        return None
+    if geom.HasCurveGeometry():
+        geom = geom.GetLinearGeometry()
+    if ogr.GT_Flatten(geom.GetGeometryType()) in (ogr.wkbPolyhedralSurface, ogr.wkbTIN, ogr.wkbTriangle):
+        geom = ogr.ForceToMultiPolygon(geom)
+    return geom
 
 
 def cmd_georeference_image(args: dict) -> dict:
@@ -457,6 +545,7 @@ COMMANDS = {
     "export_vector": cmd_export_vector,
     "open_raster": cmd_open_raster,
     "open_image_preview": cmd_open_image_preview,
+    "open_georef_source": cmd_open_georef_source,
     "georeference_image": cmd_georeference_image,
     "export_georef_tiff": cmd_export_georef_tiff,
 }

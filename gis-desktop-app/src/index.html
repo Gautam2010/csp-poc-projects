@@ -52,7 +52,7 @@
         Settings
         <div class="menu-dropdown" id="menuSettingsDropdown" hidden>
           <div class="menu-dropdown-item" id="menuItemSettings" onclick="openSettingsModal();event.stopPropagation()">
-            <span class="menu-item-label">Auto Merge Distance</span>
+            <span class="menu-item-label">Editing and Drawing</span>
             <span class="menu-item-shortcut" data-shortcut="openSettings"></span>
           </div>
           <div class="menu-dropdown-item" id="menuItemShortcuts" onclick="openShortcutsModal();event.stopPropagation()">
@@ -80,7 +80,7 @@
           </div>
           <div class="menu-dropdown-item"
             onclick="document.getElementById('btnGeorefImage').click();event.stopPropagation()">
-            <span class="menu-item-label">Georeference Image</span>
+            <span class="menu-item-label">Georeference Image or Drawing</span>
             <span class="menu-item-shortcut" data-shortcut="georef"></span>
           </div>
         </div>
@@ -403,22 +403,24 @@
       </div>
     </div>
 
-    <!-- Georeference Image: choose a picture, then straighten and crop it
+    <!-- Georeference: choose a picture or a vector drawing, then straighten and crop it
        before it goes on the map. Wired up in imageGeoref.js. -->
     <div class="georef-modal" id="georefImageModal" hidden>
       <div class="georef-dialog gi-dialog" role="dialog" aria-modal="true" aria-labelledby="giTitle">
         <div class="georef-header">
-          <span id="giTitle"><i class="bi bi-pin-map"></i> Georeference Image</span>
+          <span id="giTitle"><i class="bi bi-pin-map"></i> Georeference Image or Drawing</span>
           <i class="bi bi-x-lg" id="giClose" title="Cancel"></i>
         </div>
         <div class="gi-drop" id="giDrop">
           <i class="bi bi-image"></i>
-          <div class="gi-drop-title">Drag and drop an image here</div>
+          <div class="gi-drop-title">Drag and drop an image or drawing here</div>
           <div class="gi-drop-or">or</div>
-          <button type="button" class="custom-dialog-btn primary" id="giImport"><i class="bi bi-upload"></i> Import Image</button>
-          <div class="gi-drop-types">PNG, JPEG, WebP, GIF or BMP</div>
+          <button type="button" class="custom-dialog-btn primary" id="giImport"><i class="bi bi-upload"></i> Choose File</button>
+          <div class="gi-drop-types">Drawings: DXF, DWG, DGN, Shapefile, GeoPackage, KML, GeoJSON, GML, MapInfo and more</div>
+          <div class="gi-drop-types">Images: PNG, JPEG, TIFF, PDF, JPEG 2000 and more</div>
         </div>
         <div class="gi-error" id="giError" role="alert" hidden></div>
+        <div class="gi-note" id="giNote" hidden></div>
         <div class="gi-editor" id="giEditor" hidden>
           <div class="gi-stage" id="giStage"><canvas id="giCanvas"></canvas></div>
           <div class="gi-tools">
@@ -496,8 +498,8 @@
         icon: 'bi-question-circle', desc: 'App version and who made it.' },
       { id: 'about', category: 'Help', label: 'Version', el: '#menuItemVersion', keys: 'F1',
         icon: 'bi-info-circle', desc: 'Show the app version and about Capital Solution Point Pvt. Ltd.' },
-      { id: 'openSettings', category: 'Settings', label: 'Auto Merge Distance', el: '#menuItemSettings', keys: 'Ctrl+,',
-        icon: 'bi-magnet', desc: 'Set how close a dragged node must be to merge with another node.' },
+      { id: 'openSettings', category: 'Settings', label: 'Editing and Drawing Settings', el: '#menuItemSettings', keys: 'Ctrl+,',
+        icon: 'bi-magnet', desc: 'Set how close a dragged node must be to merge with another node, and turn live measurements while drawing on or off.' },
       { id: 'setShortcuts', category: 'Settings', label: 'Set Shortcut', el: '#menuItemShortcuts', keys: 'Ctrl+Shift+K',
         icon: 'bi-keyboard', desc: 'View and change the keyboard shortcut for every tool.' },
       { id: 'importVector', category: 'Import', label: 'Import Vector Layer', el: '#btnImportVector', keys: 'Ctrl+Shift+V',
@@ -506,8 +508,8 @@
         icon: 'bi-image', desc: 'Add a GeoTIFF or other raster image as a layer.' },
       { id: 'geopdf', category: 'Import', label: 'GeoPDF Import', el: '#btnImportGeoPdf', keys: 'Ctrl+Shift+P',
         icon: 'bi-file-earmark-pdf', desc: 'Add a georeferenced PDF to the map.' },
-      { id: 'georef', category: 'Import', label: 'Georeference Image', el: '#btnGeorefImage', keys: 'Ctrl+Shift+G',
-        icon: 'bi-pin-map', desc: 'Place a scanned map or photo at its real location.' },
+      { id: 'georef', category: 'Import', label: 'Georeference Image or Drawing', el: '#btnGeorefImage', keys: 'Ctrl+Shift+G',
+        icon: 'bi-pin-map', desc: 'Place a scanned map, photo, or CAD / vector drawing (DXF, Shapefile, ...) at its real location.' },
       { id: 'exportVector', category: 'Export', label: 'Export Imported Vector Layer', el: '#btnExportVector', keys: 'Ctrl+E',
         icon: 'bi-bezier2', desc: 'Save the last imported layer as GeoPackage, Shapefile, GeoJSON or KML.' },
       { id: 'exportRaster', category: 'Export', label: 'Export Current Screen (PNG)', el: '#btnExportRaster', keys: 'Ctrl+Shift+E',
@@ -1043,6 +1045,14 @@
         </div>
         <div class="settings-hint">When dragging a node, it will snap to the nearest node within this distance. Set 0 to
           disable. (Sliver Polygon / joint fix)</div>
+        <div class="settings-section-title">Drawing</div>
+        <div class="settings-row">
+          <i class="bi bi-rulers"></i>
+          <label for="settingsDrawMeasure">Show measurements while drawing</label>
+          <input type="checkbox" id="settingsDrawMeasure">
+        </div>
+        <div class="settings-hint">Live lengths and area on the shape being drawn. Turn off for the fastest drawing. The
+          Measure Distance tool still works.</div>
       </div>
     </div>
   </div>
@@ -5281,6 +5291,16 @@
       }
     }
 
+    // Off means the labels are never calculated or created, not just hidden.
+    let drawMeasureEnabled = localStorage.getItem('gis_drawMeasure') !== 'false';
+    const drawMeasureBox = document.getElementById('settingsDrawMeasure');
+    drawMeasureBox.checked = drawMeasureEnabled;
+    drawMeasureBox.addEventListener('change', () => {
+      drawMeasureEnabled = drawMeasureBox.checked;
+      localStorage.setItem('gis_drawMeasure', String(drawMeasureEnabled));
+      redrawDrawPreview();
+    });
+
     // Updated in place rather than rebuilt: this runs on every click and mouse
     // move, so only what changed (usually just the side at the cursor) is touched.
     function redrawDrawPreview(extraPoint) {
@@ -5323,7 +5343,7 @@
         }
       }
 
-      const sides = isRectangle ? 0 : points.length - 1;
+      const sides = isRectangle || !drawMeasureEnabled ? 0 : points.length - 1;
       const zoom = map.getZoom(); // labels are offset in pixels
       while (preview.labels.length > sides) group.removeLayer(preview.labels.pop().marker);
       for (let i = 0; i < sides; i++) {
@@ -5333,7 +5353,7 @@
         preview.labels[i] = { a, b, zoom, marker };
       }
 
-      if (isArea && points.length >= 3) {
+      if (drawMeasureEnabled && isArea && points.length >= 3) {
         const lat = points.reduce((sum, p) => sum + p.lat, 0) / points.length;
         const lng = points.reduce((sum, p) => sum + p.lng, 0) / points.length;
         preview.areaLabel = setMeasureLabel(group, preview.areaLabel, L.latLng(lat, lng), formatArea(geodesicAreaMeters(points)));
@@ -6454,6 +6474,7 @@
   <script src="../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
   <script type="module" src="geoPdfImport.mjs"></script>
   <script src="plotDetect.js"></script>
+  <script src="vectorGeoref.js"></script>
   <script src="imageGeoref.js"></script>
   <script src="mapExport.js"></script>
   <script src="placeSearch.js"></script>
