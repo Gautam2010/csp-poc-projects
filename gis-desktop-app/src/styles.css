@@ -1703,3 +1703,4 @@ body.resizing-v .leaflet-container, body.resizing-h .leaflet-container { pointer
 .about-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; padding: 0; color: #cbd5e1; font-size: 12px; text-align: left; list-style: none; }
 .about-skills li { display: flex; gap: 8px; }
 .about-skills i { color: #60a5fa; }
+.legend-square.inactive { border-width: 1.5px; }

@@ -1541,13 +1541,21 @@
     // (src/types/map.types.ts). `color` is for polygons: stroke, plus the
     // same color at low opacity as fill. `pin` is for points, after that
     // page's marker icons. The two label sets are the page's own too.
+    //
+    // Polygons are drawn the way desktop GIS styles thematic maps: a solid
+    // outline in the category's color over a see-through fill of the same
+    // color. "No Property" (drawn, never surveyed) is the exception: a thin
+    // pen-blue outline with no fill, so it reads as inactive while the
+    // whole boundary stays visible. A fill opacity of 0 still counts as
+    // filled for clicks, so the inside stays clickable. `fill` is the fill
+    // opacity.
     const SURVEY_CATEGORIES = [
-      { id: 'both', color: '#ef4444', pin: '#ef4444', pointLabel: 'Both', polygonLabel: 'Residential & Non-Residential' },
-      { id: 'residential', color: '#eab308', pin: '#facc15', pointLabel: 'Residential', polygonLabel: 'Residential' },
-      { id: 'non-residential', color: '#22c55e', pin: '#22c55e', pointLabel: 'Non-Residential', polygonLabel: 'Non-Residential' },
-      { id: 'under-construction', color: '#111827', pin: '#111827', pointLabel: 'Under Construction', polygonLabel: 'Temporarily Locked' },
-      { id: 'no-response', color: '#9ca3af', pin: '#ffffff', pointLabel: 'No Response', polygonLabel: 'No Response' },
-      { id: 'no-property', color: '#0ea5e9', pin: '#8b8f96', pointLabel: 'No Property', polygonLabel: 'No Property' },
+      { id: 'both', color: '#ef4444', fill: 0.35, pin: '#ef4444', pointLabel: 'Both', polygonLabel: 'Residential & Non-Residential' },
+      { id: 'residential', color: '#facc15', fill: 0.35, pin: '#facc15', pointLabel: 'Residential', polygonLabel: 'Residential' },
+      { id: 'non-residential', color: '#22c55e', fill: 0.35, pin: '#22c55e', pointLabel: 'Non-Residential', polygonLabel: 'Non-Residential' },
+      { id: 'under-construction', color: '#1f2937', fill: 0.5, pin: '#111827', pointLabel: 'Under Construction', polygonLabel: 'Temporarily Locked' },
+      { id: 'no-response', color: '#94a3b8', fill: 0.45, pin: '#ffffff', pointLabel: 'No Response', polygonLabel: 'No Response' },
+      { id: 'no-property', color: '#3b82f6', fill: 0, inactive: true, pin: '#8b8f96', pointLabel: 'No Property', polygonLabel: 'No Property' },
     ];
     const pinOutline = (category) => (category.id === 'under-construction' ? '#e5e7eb' : '#1f2937');
     const CATEGORY_BY_ID = new Map(SURVEY_CATEGORIES.map((c) => [c.id, c]));
@@ -1667,7 +1675,8 @@
         byCategory.set(id, (byCategory.get(id) || 0) + 1);
       });
       const pin = (c) => `<svg class="legend-pin" viewBox="0 0 18 27" aria-hidden="true"><path fill="${c.pin}" stroke="${pinOutline(c)}" fill-rule="evenodd" d="M9 26L16 13A8 8 0 1 0 2 13ZM6.1 9a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0Z"/></svg>`;
-      const square = (c) => `<span class="legend-square" style="border-color:${c.color};background:${c.color}4d"></span>`;
+      const alpha = (c) => Math.round(c.fill * 255).toString(16).padStart(2, '0');
+      const square = (c) => `<span class="legend-square${c.inactive ? ' inactive' : ''}" style="border-color:${c.color};background:${c.color}${alpha(c)}"></span>`;
       const points = [...counts.Point.values()].reduce((a, b) => a + b, 0);
       // One entry per category, with its point and polygon counts side by side.
       const items = SURVEY_CATEGORIES.map((c) => {
@@ -2704,10 +2713,11 @@
         // solid red blob covering whatever's underneath.
         selectedFeatureNormalStyle = {
           color: layer.options.color,
+          opacity: layer.options.opacity,
           fillColor: layer.options.fillColor,
           fillOpacity: layer.options.fillOpacity,
         };
-        layer.setStyle({ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.15 });
+        layer.setStyle({ color: '#ef4444', opacity: 1, fillColor: '#ef4444', fillOpacity: 0.15 });
       } else if (geomType === 'LineString') {
         // Selected line -> red, thicker (at least 3px).
         selectedFeatureNormalStyle = { color: layer.options.color, weight: layer.options.weight };
@@ -2812,9 +2822,10 @@
 
     function featureStyle(tag, geomType) {
       if (geomType === 'Polygon') {
-        // Map.tsx: fill-opacity 0.3, stroke-width 1, same color for both.
-        const { color } = surveyCategory(tag);
-        return { color, weight: 1, fillColor: color, fillOpacity: 0.3 };
+        const c = surveyCategory(tag);
+        return c.inactive
+          ? { color: c.color, weight: 1.25, opacity: 1, fillColor: c.color, fillOpacity: c.fill }
+          : { color: c.color, weight: 1.5, opacity: 1, fillColor: c.color, fillOpacity: c.fill };
       }
       // Map.tsx: lines use the tag's own color directly, never the survey
       // category.
