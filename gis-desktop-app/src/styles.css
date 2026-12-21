@@ -1128,6 +1128,29 @@ body.resizing-v .leaflet-container, body.resizing-h .leaflet-container { pointer
 }
 .delete-feature-btn:hover { background: #7f1d1d; }
 
+/* Attribute list + add row (Feature Details panel) */
+.attribute-row { gap: 6px; }
+.attribute-row span { flex: 1; word-break: break-word; }
+.attribute-remove-btn {
+  background: transparent; color: #888; border: none;
+  cursor: pointer; padding: 2px 4px; font-size: 11px; flex: 0 0 auto;
+}
+.attribute-remove-btn:hover { color: #fca5a5; }
+.attribute-add-row {
+  display: flex; gap: 6px; margin-top: 8px;
+}
+.attribute-input {
+  background: #2d2d2d; color: #ddd; border: 1px solid #4a4a4a;
+  border-radius: 2px; padding: 5px 6px; font-size: 12px; flex: 1; min-width: 0;
+}
+.attribute-add-btn {
+  display: flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  background: #1a3a5c; color: #7dd3fc; border: 1px solid #2563eb;
+  border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+}
+.attribute-add-btn:hover:not(:disabled) { background: #1e4a75; }
+.attribute-add-btn:disabled { cursor: not-allowed; opacity: .6; }
+
 /* Auto-merge distance setting row */
 .auto-merge-setting {
   display: flex; align-items: center; gap: 6px;

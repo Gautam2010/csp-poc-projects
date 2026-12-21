@@ -1852,8 +1852,26 @@
 
         const geomType = tag.location && tag.location.type;
         console.log('[FeatureDetails] tag geomType:', geomType, 'gisNumber:', tag.gisNumber);
+        console.log('[FeatureDetails] attributes:', tag.attributes);
         // Show "Load Inside" for LineString (water zone boundary) and Polygon
         const canLoadInside = geomType === 'LineString' || geomType === 'Polygon';
+        const attributeEntries = tag.attributes && typeof tag.attributes === 'object'
+          ? Object.entries(tag.attributes).filter(
+              ([key, value]) =>
+                (typeof key === 'string' || typeof key === 'number') &&
+                (typeof value === 'string' || typeof value === 'number')
+            )
+          : [];
+        const attributeRows = attributeEntries
+          .map(
+            ([key, value]) => `
+            <div class="field-row attribute-row">
+              <label>${escapeHtml(key)}</label>
+              <span>${escapeHtml(value === null || value === undefined ? '' : String(value))}</span>
+              <button type="button" class="attribute-remove-btn" title="Remove attribute" data-attr-key="${escapeHtml(key)}"><i class="bi bi-x-lg"></i></button>
+            </div>`
+          )
+          .join('');
         document.getElementById('featureDetailsContent').innerHTML = `
         <div class="panel-section-title">Basic Information</div>
         <div class="field-row"><label>GIS Number</label><span>${tag.gisNumber || 'â€”'}</span></div>
@@ -1863,6 +1881,15 @@
             ? `<div class="panel-section-title">Survey Information</div>${surveyCards}`
             : '<div class="panel-section-title">Survey Information</div><div class="tree-item muted">No linked survey</div>'
           }
+        <div class="panel-section-title">Attributes</div>
+        <div id="attributeRowsContainer">
+          ${attributeRows || '<div class="tree-item muted">No attributes</div>'}
+        </div>
+        <div class="attribute-add-row">
+          <input type="text" id="newAttributeKey" class="attribute-input" placeholder="Attribute name" />
+          <input type="text" id="newAttributeValue" class="attribute-input" placeholder="Value" />
+          <button type="button" class="attribute-add-btn" id="btnAddAttribute"><i class="bi bi-plus-lg"></i> Add</button>
+        </div>
         <button class="load-inside-btn" id="btnLoadInsideArea" ${canLoadInside ? '' : 'disabled style="opacity:.4;cursor:not-allowed"'}><i class="bi bi-download"></i> Load Features Inside This Area</button>
         <button class="save-nodes-btn" id="btnSaveNodes" disabled style="opacity:.5"><i class="bi bi-floppy"></i> Save Changes</button>
         <button class="delete-feature-btn" id="btnDeleteFeature"><i class="bi bi-trash3"></i> Delete Feature</button>
@@ -1873,6 +1900,10 @@
         });
         document.getElementById('btnSaveNodes').addEventListener('click', saveNodeChanges);
         document.getElementById('btnDeleteFeature').addEventListener('click', () => deleteFeature(tag));
+        document.getElementById('btnAddAttribute').addEventListener('click', () => addFeatureAttribute(tag, center));
+        document.querySelectorAll('#attributeRowsContainer .attribute-remove-btn').forEach((btn) => {
+          btn.addEventListener('click', () => removeFeatureAttribute(tag, center, btn.getAttribute('data-attr-key')));
+        });
         updateNodeSaveBadge();
       } catch (err) {
         console.error('[showFeatureDetailsPanel] error:', err);
@@ -1886,6 +1917,61 @@
     function hideFeatureDetailsPanel() {
       document.getElementById('featureDetailsPanel').hidden = true;
       document.getElementById('layerStylingPanel').hidden = false;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function persistFeatureAttributes(tag, attributes) {
+      const res = await authFetch(`/gis/update/${tag._id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attributes }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      tag.attributes = attributes;
+    }
+
+    async function addFeatureAttribute(tag, center) {
+      const keyInput = document.getElementById('newAttributeKey');
+      const valueInput = document.getElementById('newAttributeValue');
+      const key = keyInput.value.trim();
+      const value = valueInput.value.trim();
+      if (!key) {
+        alert('Enter an attribute name.');
+        return;
+      }
+      const btn = document.getElementById('btnAddAttribute');
+      btn.disabled = true;
+      try {
+        const attributes = { ...(tag.attributes || {}), [key]: value };
+        await persistFeatureAttributes(tag, attributes);
+        showFeatureDetailsPanel(tag, center);
+      } catch (err) {
+        console.error('addFeatureAttribute failed', err);
+        alert('Failed to add attribute: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function removeFeatureAttribute(tag, center, key) {
+      if (!await showConfirm(`Remove attribute "${key}"?`, { title: 'Remove Attribute', danger: true })) return;
+      try {
+        const attributes = { ...(tag.attributes || {}) };
+        delete attributes[key];
+        await persistFeatureAttributes(tag, attributes);
+        showFeatureDetailsPanel(tag, center);
+      } catch (err) {
+        console.error('removeFeatureAttribute failed', err);
+        alert('Failed to remove attribute: ' + err.message);
+      }
     }
 
     document.getElementById('featureDetailsClose').addEventListener('click', clearFeatureSelection);
