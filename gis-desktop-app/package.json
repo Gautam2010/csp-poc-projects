@@ -21,6 +21,7 @@
     "georaster": "^1.6.0",
     "georaster-layer-for-leaflet": "^4.1.2",
     "leaflet": "^1.9.4",
+    "onnxruntime-node": "1.24.3",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.4.299"
   },
@@ -38,7 +39,14 @@
       "!**/*.map",
       "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
       "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
-      "node_modules/pdf-lib/dist/pdf-lib.min.js"
+      "node_modules/pdf-lib/dist/pdf-lib.min.js",
+      "!node_modules/onnxruntime-node/{lib,script}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/adm-zip/**"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**/*"
     ],
     "extraResources": [
       {
