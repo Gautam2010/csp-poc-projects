@@ -1,12 +1,12 @@
 # gis-desktop-app: overview
 
-**Capital GIS Solution**, the Windows desktop GIS app (Electron) for map work on a city's survey data. It lives in the `gis-desktop-app/` folder of the `csp-poc-projects` repo, branch `master`. Version `0.1.0`.
+**Capital GIS Solution**, the Windows desktop GIS app (Electron) for map work on a city's survey data. It lives in the `gis-desktop-app/` folder of the `csp-poc-projects` repo, branch `main`. Version `0.1.0`.
 
 ## The system around it
 
 ```
 gis-desktop-app ──► report-api…/cities        (database-reporting-tool-back-end: list of cities and their API addresses)
-       └──────────► <city>-api…/v1            (survey-back-end, one per city, master-v2): sign-in, features, GIS tags
+       └──────────► <city>-api…/v1            (survey-back-end, one per city, `main`): sign-in, features, GIS tags
 ```
 
 ## How the city is chosen

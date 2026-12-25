@@ -1,6 +1,6 @@
 # gis-desktop-app: how to make changes
 
-Work on and open PRs against **`master`** of `csp-poc-projects`, changing only files under `gis-desktop-app/` unless the task says otherwise.
+Work on and open PRs against **`main`** of `csp-poc-projects`, changing only files under `gis-desktop-app/` unless the task says otherwise.
 
 ## Follow the existing pattern
 
